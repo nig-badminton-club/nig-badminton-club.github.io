@@ -79,8 +79,10 @@ def validate_public_data(data):
         response_status = session.get("responseStatus")
         if status not in {"scheduled", "tentative", "cancelled"}:
             errors.append(f"session {session_id} has invalid status")
-        if response_status not in {"open", "changes-open", "closed", "upcoming", "cancelled", "unavailable"}:
+        if response_status not in {"open", "changes-open", "closed", "upcoming", "cancelled", "unavailable", "manual"}:
             errors.append(f"session {session_id} has invalid responseStatus")
+        if response_status == "manual" and session.get("formUrl") != "":
+            errors.append(f"manual session {session_id} must have an empty formUrl")
         if (status == "cancelled") != (response_status == "cancelled"):
             errors.append(f"session {session_id} has inconsistent cancellation status")
         if session.get("roleStatus") not in {"pending", "assigned", "unassigned"}:
@@ -90,7 +92,7 @@ def validate_public_data(data):
                 errors.append(f"session {session_id} is missing key: {key}")
                 continue
             count = session[key]
-            if response_status in {"upcoming", "cancelled"}:
+            if response_status in {"upcoming", "cancelled", "manual"}:
                 if count is not None:
                     errors.append(f"{response_status} session {session_id} must use null for {key}")
             elif count is not None and (type(count) is not int or count < 0):
