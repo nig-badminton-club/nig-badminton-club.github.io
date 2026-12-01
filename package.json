@@ -1,10 +1,10 @@
 {
   "name": "nig-badminton-club",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "serve": "python3 -m http.server 4173 --directory docs",

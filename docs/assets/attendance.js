@@ -1,55 +1,14 @@
 (function () {
-  const { loadData, validateData } = window.NigBadmintonPublic;
-  const publicDataFreshHours = 7 * 24;
+  const { loadData, validateData, escapeHtml, getTodayKey, isCancelled, renderUpdateInfo } = window.NigBadmintonPublic;
   const monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   let chartState = null;
   let tooltipFrame = 0;
   let pointerPosition = null;
 
-  function escapeHtml(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (character) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      "\"": "&quot;",
-      "'": "&#39;",
-    }[character]));
-  }
-
   function formatDate(dateString) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateString || ""));
     if (!match) return String(dateString || "");
     return `${Number(match[1])}/${Number(match[2])}/${Number(match[3])}`;
-  }
-
-  function formatDateTimeParts(value) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      const fallback = String(value || "");
-      return { en: fallback, ja: fallback };
-    }
-    const english = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Asia/Tokyo",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date);
-    const japanese = new Intl.DateTimeFormat("ja-JP", {
-      timeZone: "Asia/Tokyo",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date);
-    return { en: `${english} JST`, ja: japanese };
-  }
-
-  function formatDateTime(value) {
-    const parts = formatDateTimeParts(value);
-    return `${parts.en} / ${parts.ja}`;
   }
 
   function sessionDate(session) {
@@ -108,7 +67,6 @@
   function collectSeries(sessions, noPracticeWeeks) {
     const todayKey = getTodayKey();
     const pastSessions = sessions.filter((session) => String(session.date || "") < todayKey);
-    const isCancelled = (session) => session.status === "cancelled" || session.responseStatus === "cancelled";
     const cancellations = pastSessions.filter(isCancelled).map((session) => {
       const date = sessionDate(session);
       return date ? { ...date, cancelled: true, reason: String(session.publicNote || "").trim() } : null;
@@ -135,17 +93,6 @@
         lineWidth: index === years.length - 1 ? 3 : 2,
       })),
     };
-  }
-
-  function getTodayKey() {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Asia/Tokyo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(new Date());
-    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-    return `${values.year}-${values.month}-${values.day}`;
   }
 
   function colorForYear(index, count) {
@@ -334,7 +281,7 @@
         context.strokeStyle = "#fffdf8";
         context.lineWidth = 2;
         context.stroke();
-        hitPoints.push({ x, y, point, color: item.color });
+        hitPoints.push({ x, y, point });
       });
     });
 
@@ -364,7 +311,7 @@
             context.lineTo(x + 4, y - 4);
             context.stroke();
           }
-          hitPoints.push({ x, y, point, color: item.color });
+          hitPoints.push({ x, y, point });
         });
       });
     }
@@ -436,39 +383,10 @@
     });
   }
 
-  function renderMeta(data) {
-    const generatedAt = document.getElementById("generated-at");
-    if (generatedAt) {
-      generatedAt.textContent = data.generatedAt
-        ? `Website data updated / サイトデータ更新: ${formatDateTime(data.generatedAt)}`
-        : "";
-    }
-  }
-
-  function renderDataHealth(data) {
-    const banner = document.getElementById("data-health");
-    if (!banner) return;
-    const generatedAt = new Date(data.generatedAt || "");
-    const ageHours = (Date.now() - generatedAt.getTime()) / (60 * 60 * 1000);
-    if (Number.isFinite(ageHours) && ageHours >= 0 && ageHours <= publicDataFreshHours + 0.25) {
-      banner.hidden = true;
-      banner.textContent = "";
-      return;
-    }
-    banner.hidden = false;
-    if (data.generatedAt) {
-      const updated = formatDateTimeParts(data.generatedAt);
-      banner.textContent = `The website may not have the latest data (last updated: ${updated.en}). / サイトの情報が最新でない可能性があります（最終更新: ${updated.ja}）。`;
-    } else {
-      banner.textContent = "The website's last update time is unavailable. / サイトの最終更新時刻を確認できません。";
-    }
-  }
-
   function render(data) {
     validateData(data);
-    const { points, cancellations, series } = collectSeries(data.sessions || [], data.noPracticeWeeks === undefined ? [] : data.noPracticeWeeks);
-    renderMeta(data);
-    renderDataHealth(data);
+    const { points, cancellations, series } = collectSeries(data.sessions, data.noPracticeWeeks === undefined ? [] : data.noPracticeWeeks);
+    renderUpdateInfo(data);
     renderSummary(points, series);
     renderLegend(series);
     renderTable(points);

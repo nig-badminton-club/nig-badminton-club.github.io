@@ -56,7 +56,10 @@ async function renderPage(htmlPath, scriptPath, data, configure = () => {}) {
   return dom;
 }
 
-const baseData = { ...JSON.parse(read("data/public.json")), noPracticeWeeks: [] };
+const baseData = {
+  sessions: [], noPracticeWeeks: [], policy: {}, venue: {},
+  membership: { formUrl: "https://docs.google.com/forms/d/e/fixture/viewform" },
+};
 
 function publicDataDom() {
   const dom = new JSDOM(read("join.html"), { runScripts: "outside-only", url: "https://example.test/" });
@@ -67,7 +70,7 @@ function publicDataDom() {
 
 test("shared loader isolates concurrent JSONP callbacks and validates without a silent fallback", async () => {
   const { window } = publicDataDom();
-  window.NIG_BADMINTON_PUBLIC_JSONP_URL = "https://example.test/live";
+  window.NIG_BADMINTON_PUBLIC_JSONP_URL = "https://example.test/live?callback=old#section";
   window.Date.now = () => 123;
   let fetches = 0;
   window.fetch = async () => { fetches++; return { ok: true, json: async () => baseData }; };
@@ -76,6 +79,7 @@ test("shared loader isolates concurrent JSONP callbacks and validates without a 
   const scripts = [...window.document.querySelectorAll('script[src^="https://example.test/live"]')];
   const callbacks = scripts.map(script => new URL(script.src).searchParams.get("callback"));
   assert.notEqual(callbacks[0], callbacks[1]);
+  assert.ok(scripts.every(script => new URL(script.src).searchParams.getAll("callback").length === 1));
   window[callbacks[1]]({ sessions: [] });
   window[callbacks[0]]({ sessions: null });
   const results = await Promise.all(pending);
@@ -129,7 +133,7 @@ test("shared loader tries configured JSONP first and falls back only on transpor
 test("next practice skips finished, cancelled and invalid dates and never reopens a stale form", async () => {
   const formUrl = "https://docs.google.com/forms/d/e/example/viewform";
   const data = { ...baseData, sessions: [
-    { sessionId: "2026-10-09", date: "2026-10-09", time: "19:00-21:00", status: "scheduled", responseStatus: "closed", formUrl },
+    { sessionId: "2026-10-09", date: "2026-10-09", time: "19:00-21:00", status: "scheduled", responseStatus: "changes-open", formUrl },
     { sessionId: "2026-10-10", date: "2026-10-10", status: "scheduled", responseStatus: "cancelled", formUrl },
     { sessionId: "2026-10-11", date: "2026-10-11", status: "cancelled", responseStatus: "open", formUrl },
     { sessionId: "2026-10-12", date: "2026-10-12", status: "scheduled", responseStatus: "upcoming", formUrl },
@@ -168,6 +172,23 @@ for (const [page, script, target, errorText] of [
     }
   });
 }
+
+test("the schedule closes a stale form link at the advertised Tokyo cutoff", async () => {
+  const session = { sessionId: "2026-10-09", date: "2026-10-09", time: "19:00-21:00", status: "scheduled",
+    responseStatus: "changes-open", formUrl: "https://example.test/attendance" };
+  for (const [time, open] of [["18:29:59", true], ["18:30:00", false]]) {
+    const dom = await renderPage("index.html", "assets/app.js", { ...baseData, sessions: [session] }, window => {
+      const instant = Date.parse(`2026-10-09T${time}+09:00`);
+      window.Date = class extends Date {
+        constructor(...args) { super(...(args.length ? args : [instant])); }
+        static now() { return instant; }
+      };
+    });
+    const document = dom.window.document;
+    assert.equal(document.querySelector("#next-session-form").hasAttribute("href"), open);
+    assert.equal(Boolean(document.querySelector(".session-form-link")), open);
+  }
+});
 
 test("schedule cards preserve response states, reservation times, privacy and the four-card boundary", async () => {
   const formUrl = "https://docs.google.com/forms/d/e/example/viewform";
