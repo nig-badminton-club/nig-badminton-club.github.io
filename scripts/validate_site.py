@@ -2,7 +2,7 @@ import json
 import os
 import re
 import sys
-from datetime import date, timedelta
+from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -15,6 +15,35 @@ def validate_public_data(data):
     for key in ["clubName", "sessions", "policy", "venue"]:
         if key not in data:
             errors.append(f"docs/data/public.json is missing key: {key}")
+    sections = {
+        "membership": {"requestUrl", "formUrl"},
+        "calendar": {"name", "url", "access"},
+        "venue": {"name", "mapUrl", "mapEmbedUrl"},
+        "memberStats": {"status", "groupEmail", "internalDomain", "updatedAt", "lastSuccessAt",
+                        "totalCount", "nigCount", "externalCount"},
+        "policy": {"eligible", "requirements", "fees", "rackets", "guests"},
+    }
+    text_fields = {"clubName", "groupEmail", "groupUrl", "timezone", "generatedAt"}
+    if set(data) - text_fields - sections.keys() - {"sessions", "noPracticeWeeks"}:
+        errors.append("Public data contains unapproved top-level fields")
+    if any(not isinstance(data[key], str) for key in text_fields & data.keys()):
+        errors.append("Public text fields must contain strings")
+    for section, fields in sections.items():
+        if section not in data:
+            continue
+        values = data[section]
+        if not isinstance(values, dict) or set(values) - fields:
+            errors.append(f"{section} must contain only approved public fields")
+            continue
+        for key, value in values.items():
+            if section == "policy" and key in {"eligible", "requirements"}:
+                valid = isinstance(value, list) and all(isinstance(item, str) for item in value)
+            elif section == "memberStats" and key.endswith("Count"):
+                valid = value is None or (type(value) is int and value >= 0)
+            else:
+                valid = isinstance(value, str)
+            if not valid:
+                errors.append(f"Invalid public value for {section}.{key}")
     sessions = data.get("sessions")
     if not isinstance(sessions, list):
         return errors + ["sessions must be an array"]
@@ -36,6 +65,9 @@ def validate_public_data(data):
             seen.add(session_id)
         if set(session) - public_fields:
             errors.append(f"session {session_id} contains unapproved public fields")
+        if any(isinstance(value, (list, dict)) for value in session.values()):
+            errors.append("Session fields must contain scalar values")
+            continue
         value = session.get("date")
         try:
             if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
@@ -76,7 +108,7 @@ def validate_public_data(data):
             if any(not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) for value in [start, end]):
                 raise ValueError()
             monday = date.fromisoformat(start)
-            if monday.weekday() != 0 or date.fromisoformat(end) != monday + timedelta(days=6) or start in seen_weeks:
+            if monday.weekday() != 0 or (date.fromisoformat(end) - monday).days != 6 or start in seen_weeks:
                 raise ValueError()
             seen_weeks.add(start)
             if week["reason"] != "no-reservation":

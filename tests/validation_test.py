@@ -11,12 +11,15 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("validate_site", ROOT / "scripts/validate_site.py")
 validator = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(validator)
-DATA = json.loads((ROOT / "docs/data/public.json").read_text())
+SESSION = {"sessionId": "2026-10-16", "date": "2026-10-16", "status": "scheduled",
+           "responseStatus": "closed", "roleStatus": "assigned", "attendingCount": 4,
+           "guestCount": 0, "absentCount": 0, "unansweredCount": 2}
+DATA = {"clubName": "Fixture club", "venue": {}, "policy": {}, "sessions": [SESSION]}
 
 
 class PublicDataTest(unittest.TestCase):
     def test_published_payload_and_unknown_counts_are_supported(self):
-        self.assertEqual(validator.validate_public_data(DATA), [])
+        self.assertEqual(validator.validate_public_data(json.loads((ROOT / "docs/data/public.json").read_text())), [])
         data = copy.deepcopy(DATA)
         data["sessions"][0]["attendingCount"] = None
         self.assertEqual(validator.validate_public_data(data), [])
@@ -33,9 +36,19 @@ class PublicDataTest(unittest.TestCase):
                 data["sessions"][0][field] = value
                 self.assertTrue(validator.validate_public_data(data))
 
+    def test_unapproved_fields_and_hidden_records_are_rejected_at_each_level(self):
+        for patch in [{"privateContacts": []}, {"membership": {"privateContact": "fixture"}},
+                      {"venue": {"name": {"privateContact": "fixture"}}}, {"memberStats": {"totalCount": True}},
+                      {"policy": {"eligible": [{"privateContact": "fixture"}]}},
+                      {"sessions": [{**SESSION, "publicNote": {"privateContact": "fixture"}}]}]:
+            with self.subTest(patch=patch):
+                self.assertTrue(validator.validate_public_data({**DATA, **patch}))
+
     def test_cancelled_counts_are_null_and_statuses_agree(self):
         data = copy.deepcopy(DATA)
-        session = next(s for s in data["sessions"] if s["status"] == "cancelled")
+        session = data["sessions"][0]
+        session.update(status="cancelled", responseStatus="cancelled", attendingCount=None,
+                       absentCount=None, unansweredCount=None)
         session["guestCount"] = 0
         self.assertTrue(validator.validate_public_data(data))
         session["guestCount"] = None
