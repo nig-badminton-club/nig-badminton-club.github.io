@@ -27,7 +27,7 @@
     "nigCount": 37,
     "externalCount": 4
   },
-  "generatedAt": "2026-12-04T15:23:38+09:00",
+  "generatedAt": "2026-12-04T18:32:01+09:00",
   "sessions": [
     {
       "sessionId": "2026-07-17",
@@ -361,7 +361,7 @@
       "status": "scheduled",
       "reservationStatus": "confirmed",
       "reservationTime": "18:00-21:30",
-      "responseStatus": "changes-open",
+      "responseStatus": "closed",
       "attendingCount": 5,
       "absentCount": 8,
       "unansweredCount": 28,
@@ -369,7 +369,7 @@
       "roleStatus": "assigned",
       "keyPickupStatus": "confirmed",
       "publicNote": "",
-      "formUrl": "https://docs.google.com/forms/d/e/1FAIpQLSdrHQAGBWRh3btODxMM0dypzZCHK0YS1mh6-UVch0JJudfUMA/viewform?usp=pp_url&entry.1276326054=2026-12-04+(19:00-21:00)&entry.1509490790=0"
+      "formUrl": ""
     },
     {
       "sessionId": "2026-12-11",
