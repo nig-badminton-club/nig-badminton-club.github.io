@@ -21,13 +21,13 @@
     "status": "ok",
     "groupEmail": "nig.badminton-club@nig.ac.jp",
     "internalDomain": "nig.ac.jp",
-    "updatedAt": "2026-12-02T06:22:33+09:00",
-    "lastSuccessAt": "2026-12-02T06:22:33+09:00",
+    "updatedAt": "2026-12-07T06:22:41+09:00",
+    "lastSuccessAt": "2026-12-07T06:22:41+09:00",
     "totalCount": 41,
     "nigCount": 37,
     "externalCount": 4
   },
-  "generatedAt": "2026-12-02T06:22:37+09:00",
+  "generatedAt": "2026-12-07T15:56:45+09:00",
   "sessions": [
     {
       "sessionId": "2026-07-17",
@@ -361,15 +361,15 @@
       "status": "scheduled",
       "reservationStatus": "confirmed",
       "reservationTime": "18:00-21:30",
-      "responseStatus": "open",
-      "attendingCount": 2,
-      "absentCount": 4,
-      "unansweredCount": 35,
+      "responseStatus": "closed",
+      "attendingCount": 5,
+      "absentCount": 8,
+      "unansweredCount": 28,
       "guestCount": 0,
-      "roleStatus": "pending",
-      "keyPickupStatus": "awaiting-assignment",
+      "roleStatus": "assigned",
+      "keyPickupStatus": "confirmed",
       "publicNote": "",
-      "formUrl": "https://docs.google.com/forms/d/e/1FAIpQLSdrHQAGBWRh3btODxMM0dypzZCHK0YS1mh6-UVch0JJudfUMA/viewform?usp=pp_url&entry.1276326054=2026-12-04+(19:00-21:00)&entry.1509490790=0"
+      "formUrl": ""
     },
     {
       "sessionId": "2026-12-11",
@@ -379,15 +379,15 @@
       "status": "scheduled",
       "reservationStatus": "provisional",
       "reservationTime": "18:00-21:30",
-      "responseStatus": "upcoming",
-      "attendingCount": null,
-      "absentCount": null,
-      "unansweredCount": null,
-      "guestCount": null,
+      "responseStatus": "open",
+      "attendingCount": 0,
+      "absentCount": 5,
+      "unansweredCount": 36,
+      "guestCount": 0,
       "roleStatus": "pending",
       "keyPickupStatus": "awaiting-assignment",
       "publicNote": "",
-      "formUrl": ""
+      "formUrl": "https://docs.google.com/forms/d/e/1FAIpQLSdrHQAGBWRh3btODxMM0dypzZCHK0YS1mh6-UVch0JJudfUMA/viewform?usp=pp_url&entry.1276326054=2026-12-11+(19:00-21:00)&entry.1509490790=0"
     },
     {
       "sessionId": "2026-12-18",

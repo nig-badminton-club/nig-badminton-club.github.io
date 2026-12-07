@@ -75,7 +75,7 @@
     return parts.join(" · ");
   }
 
-  function renderNextSession(session) {
+  function renderNextSession(session, groupUrl) {
     const title = document.getElementById("next-session-title");
     const location = document.getElementById("next-session-location");
     const reservation = document.getElementById("next-session-reservation");
@@ -100,11 +100,17 @@
       reservation.textContent = reservationDetailsText(session);
       reservation.hidden = !reservation.textContent;
     }
-    const formUrl = sessionFormUrl(session);
-    if (formUrl) {
-      form.href = formUrl;
+    const manual = session.responseStatus === "manual";
+    const href = manual ? safeHref(groupUrl) : sessionFormUrl(session);
+    if (href) {
+      form.href = href;
       form.removeAttribute("aria-disabled");
       form.removeAttribute("tabindex");
+      if (manual) {
+        form.removeAttribute("data-analytics-event");
+        form.textContent = "Open the Google Group / Google Groupの案内を開く";
+        return;
+      }
       form.textContent = session.responseStatus === "changes-open"
         ? "Update Attendance / 出欠を変更"
         : "Attendance Form / 出欠フォーム";
@@ -112,11 +118,12 @@
       form.removeAttribute("href");
       form.setAttribute("aria-disabled", "true");
       form.tabIndex = -1;
-      form.textContent = session.responseStatus === "upcoming"
-        ? "Opens during the practice week / 練習週に受付開始"
-        : ["unavailable", "open", "changes-open"].includes(session.responseStatus)
-          ? "Attendance form unavailable / 出欠フォームを利用できません"
-        : "Attendance form closed / 出欠フォーム受付終了";
+      const labels = {
+        manual: "Organized via the Google Group / Google Groupで個別案内",
+        upcoming: "Opens during the practice week / 練習週に受付開始",
+        closed: "Attendance form closed / 出欠フォーム受付終了",
+      };
+      form.textContent = labels[session.responseStatus] || "Attendance form unavailable / 出欠フォームを利用できません";
     }
   }
 
@@ -165,6 +172,9 @@
 
   function responseStateText(session) {
     if (isCancelled(session)) return "This practice has been cancelled. Please check the Google Group for the reason and any next steps. / この練習は中止になりました。理由と今後の対応はGoogle Groupで確認してください。";
+    if (session.responseStatus === "manual") {
+      return "For this additional practice, check the Google Group for attendance, roles and key arrangements. / 追加練習の出欠・担当・鍵の受け渡しはGoogle Groupの案内をご確認ください。";
+    }
     if (session.responseStatus === "upcoming") {
       return "The attendance form opens during the week of the practice. / 出欠フォームは練習のある週に受付を開始します。";
     }
@@ -225,7 +235,7 @@
           </div>
           ${reservationMarkup}
           ${countMarkup}
-          ${keyPickupStatusBlock(session)}
+          ${session.responseStatus === "manual" ? "" : keyPickupStatusBlock(session)}
           ${changeWindowMarkup}
           ${publicNote}
           ${formLink ? `<div>${formLink}</div>` : ""}
@@ -318,7 +328,7 @@
       if (document.getElementById("session-list") || document.getElementById("next-session-title")) {
         const sessions = upcomingSessions(data.sessions);
         const nextSession = findNextSession(sessions);
-        renderNextSession(nextSession);
+        renderNextSession(nextSession, data.groupUrl);
         renderSessions(sessions, nextSession);
       }
     })

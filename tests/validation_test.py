@@ -55,6 +55,13 @@ class PublicDataTest(unittest.TestCase):
         session["responseStatus"] = "closed"
         self.assertTrue(validator.validate_public_data(data))
 
+    def test_manually_coordinated_practice_has_no_form_or_counts(self):
+        session = {**SESSION, "responseStatus": "manual", "formUrl": "", "attendingCount": None,
+                   "absentCount": None, "unansweredCount": None, "guestCount": None}
+        self.assertEqual(validator.validate_public_data({**DATA, "sessions": [session]}), [])
+        for patch in [{"formUrl": "https://example.test/form"}, {"attendingCount": 0}]:
+            self.assertTrue(validator.validate_public_data({**DATA, "sessions": [{**session, **patch}]}))
+
     def test_invalid_shapes_and_duplicate_ids_are_rejected(self):
         for data in [None, [], {"sessions": {}}, {**DATA, "sessions": [None]},
                      {**DATA, "sessions": [DATA["sessions"][0]] * 2}]:

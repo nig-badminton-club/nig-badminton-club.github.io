@@ -190,6 +190,20 @@ test("the schedule closes a stale form link at the advertised Tokyo cutoff", asy
   }
 });
 
+test("an additional practice directs members to the group without offering the weekly Form", async () => {
+  const session = { sessionId: "2099-07-18", date: "2099-07-18", time: "19:00-21:00", status: "scheduled",
+    responseStatus: "manual", formUrl: "https://example.test/stale", keyPickupStatus: "pending" };
+  const groupUrl = "https://groups.google.com/g/fixture";
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, groupUrl, sessions: [session] });
+  const document = dom.window.document;
+  assert.equal(document.getElementById("next-session-form").href, groupUrl);
+  assert.equal(document.getElementById("next-session-form").hasAttribute("data-analytics-event"), false);
+  assert.match(document.getElementById("next-session-form").textContent, /Google Group/);
+  const card = document.querySelector(".session-card");
+  assert.match(card.textContent, /追加練習の出欠/);
+  assert.equal(card.querySelector(".counts, .session-form-link, .key-pickup-status"), null);
+});
+
 test("schedule cards preserve response states, reservation times, privacy and the four-card boundary", async () => {
   const formUrl = "https://docs.google.com/forms/d/e/example/viewform";
   const data = { ...baseData, generatedAt: new Date().toISOString(), sessions:
