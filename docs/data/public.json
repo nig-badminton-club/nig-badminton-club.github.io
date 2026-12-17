@@ -27,7 +27,7 @@
     "nigCount": 37,
     "externalCount": 4
   },
-  "generatedAt": "2026-12-17T13:11:45+09:00",
+  "generatedAt": "2026-12-17T15:02:00+09:00",
   "sessions": [
     {
       "sessionId": "2026-07-17",
@@ -398,9 +398,9 @@
       "reservationStatus": "confirmed",
       "reservationTime": "18:00-21:30",
       "responseStatus": "open",
-      "attendingCount": 1,
+      "attendingCount": 2,
       "absentCount": 8,
-      "unansweredCount": 32,
+      "unansweredCount": 31,
       "guestCount": 3,
       "roleStatus": "pending",
       "keyPickupStatus": "awaiting-assignment",
