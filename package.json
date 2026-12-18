@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "axe-core": "4.14.1",
-    "html-validate": "11.17.0",
+    "html-validate": "11.29.0",
     "jsdom": "30.1.3"
   }
 }
