@@ -275,6 +275,19 @@ test("cancelled and tentative states remain visible on both sides of the compact
   }
 });
 
+test("an older summary shows the four-member rule without changing other requirements", async () => {
+  const requirements = [
+    "Indoor shoes / 体育館シューズ",
+    "If 3 or fewer people, including guests, have registered by Thursday 17:00, the regular practice is cancelled. / 木曜17:00の締切時点で参加表明がゲスト込みで3人以下の場合、通常練習は中止です。",
+  ];
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, policy: { requirements } });
+  const policy = dom.window.document.getElementById("policy-content").textContent;
+  assert.match(policy, /Indoor shoes/);
+  assert.match(policy, /at least 4 club members.*Guests do not count/);
+  assert.match(policy, /部員が4名以上.*ゲストはこの人数に含めません/);
+  assert.doesNotMatch(policy, /including guests|ゲスト込み/);
+});
+
 test("invalid dates are excluded and public notices and policy render as text, not markup", async () => {
   const data = structuredClone(baseData);
   data.generatedAt = new Date().toISOString();
@@ -521,6 +534,17 @@ test("breaks share one bar per year while retaining reasons, date ranges and att
     assert.doesNotMatch(tooltip.textContent, /2025\/11/);
     assert.doesNotMatch(tooltip.textContent, /Total \/ 合計/);
   }
+});
+
+test("a later booking this week takes priority over a break through Sunday, even across a year boundary", async () => {
+  const week = { weekStart: "2026-12-28", weekEnd: "2027-01-03", reason: "no-reservation" };
+  const dom = await renderPage("attendance.html", "assets/attendance.js", {
+    ...baseData, sessions: [{ date: week.weekEnd, status: "scheduled" }], noPracticeWeeks: [week],
+  }, window => {
+    const OriginalDate = window.Date;
+    window.Date = class extends OriginalDate { constructor(...args) { super(...(args.length ? args : ["2026-12-30T12:00:00+09:00"])); } };
+  });
+  assert.match(dom.window.document.getElementById("cancelled-records-body").textContent, /No recorded cancellations/);
 });
 
 test("a confirmed no-practice week can stand alone across a year boundary, and invalid history fails visibly", async () => {

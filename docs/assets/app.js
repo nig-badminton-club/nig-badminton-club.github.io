@@ -36,7 +36,7 @@
     const todayKey = getTodayKey();
     const now = Date.now();
     return sessions
-      .filter((session) => validDate(session.date) && session.date >= todayKey)
+      .filter((session) => session.date >= todayKey && validDate(session.date))
       .map(session => {
         if (session.date !== todayKey || !["open", "changes-open"].includes(session.responseStatus)) return session;
         const start = String(session.time || "").split("-")[0];
@@ -255,11 +255,20 @@
     container.innerHTML = detailedMarkup + laterMarkup;
   }
 
+  function policyRequirement(item) {
+    // Older published summaries still count guests. Retire this translation
+    // once the publisher and its retained summary both use the member rule.
+    if (typeof item === "string" && item.includes("締切時点で参加表明がゲスト込みで3人以下の場合、通常練習は中止です。")) {
+      return "Regular practice requires at least 4 club members to sign up before Thursday 17:00. Guests do not count toward this minimum. If practice is cancelled, members can arrange an informal session through the Google Group. / 通常練習は、木曜17:00より前に参加を表明した部員が4名以上の場合に開催します。ゲストはこの人数に含めません。中止の場合は、Google Groupで連絡を取り合って自主練習を調整できます。";
+    }
+    return item;
+  }
+
   function renderPolicy(policy = {}) {
     const container = document.getElementById("policy-content");
     if (!container) return;
     const eligible = (policy.eligible || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("");
-    const requirements = (policy.requirements || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+    const requirements = (policy.requirements || []).map((item) => `<li>${escapeHtml(policyRequirement(item))}</li>`).join("");
     container.innerHTML = `
       <div>
         <h3>Who can join / 参加対象</h3>
@@ -315,7 +324,7 @@
     const mapUrl = safeHref(venue.mapUrl);
     const mapEmbedUrl = safeHref(venue.mapEmbedUrl);
     if (mapLink && mapUrl) mapLink.href = mapUrl;
-    if (mapEmbed && mapEmbedUrl) mapEmbed.src = mapEmbedUrl;
+    if (mapEmbed && mapEmbedUrl && mapEmbed.src !== mapEmbedUrl) mapEmbed.src = mapEmbedUrl;
   }
 
   loadData()

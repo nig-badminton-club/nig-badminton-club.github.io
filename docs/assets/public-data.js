@@ -31,7 +31,7 @@
       try { return await loadJsonp(jsonpUrl); }
       catch (error) { console.warn(error); }
     }
-    const response = await fetch("data/public.json", { cache: "no-store" });
+    const response = await fetch("data/public.json", { cache: "no-cache" });
     if (!response.ok) throw new Error(`Public data request failed: HTTP ${response.status}`);
     return response.json();
   }
