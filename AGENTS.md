@@ -49,7 +49,7 @@ Use the matching skill in `.agents/skills/` for the work in scope.
 
 # Repository instructions
 
-Read [README](README.md) for the public-data boundary, then
+Use [README](README.md) for the public-data boundary and
 [DEVELOPMENT.md](DEVELOPMENT.md#choosing-local-checks) for change-specific checks.
 Run commands in this repository's root with Node 24.15 or newer within 24.x,
 npm and Python 3:
@@ -73,7 +73,6 @@ Script source and production operations belong in the separate private repo.
 
 Run the affected checks while iterating and full `npm run check` before push.
 Review changed pages at desktop and narrow widths when markup/style/rendering
-changes. Report commands/results, omitted checks and browser/live limitations;
-check `git diff --check` and the final diff. Keep `VERSION`, package and lockfile
-root versions aligned for push. Pushing `main` triggers CI and then Pages;
-it does not deploy Apps Script. See DEVELOPMENT for recovery, not routine setup.
+changes. Run `git diff --check` and distinguish local checks from live evidence.
+Align `VERSION`, package and lockfile root versions for push. Pushing `main`
+triggers CI and then Pages. Apps Script deploys separately. See DEVELOPMENT for recovery, not routine setup.
