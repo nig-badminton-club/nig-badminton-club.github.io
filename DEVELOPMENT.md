@@ -96,7 +96,11 @@ simulate a state: rendering tests accept in-memory fixtures.
 
 The browser reads `docs/data/config.js`. With the intentionally blank
 `NIG_BADMINTON_PUBLIC_JSONP_URL`, it fetches `data/public.json` relative to the
-page with `cache: "no-store"`. A configured JSONP URL is tried first; a load
+page with `cache: "no-cache"`. The browser revalidates on each load and can reuse
+the response body when the server reports it unchanged. The schedule temporarily
+displays the four-member rule for older summaries that counted guests. Remove
+that translation once the publisher and published data both use the new rule.
+A configured JSONP URL is tried first. A load
 error or five-second timeout falls back to the committed JSON. There is no
 server-side environment-variable or CLI override and no local build/cache to
 regenerate. Use the HTTP preview rather than opening HTML via `file:`.

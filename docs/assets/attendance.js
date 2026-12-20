@@ -44,11 +44,10 @@
 
   function noPracticePoints(weeks, sessions, today) {
     if (!Array.isArray(weeks)) throw new Error("No-practice weeks must be an array.");
-    const occupiedWeeks = new Set(sessions.map(sessionDate).filter(Boolean).map(date => {
-      const monday = new Date(Date.UTC(date.year, date.month - 1, date.day));
-      monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
-      return monday.toISOString().slice(0, 10);
-    }));
+    if (!weeks.length) return [];
+    // Check only the seven valid dates of each recorded week. Include future
+    // sessions so a booking later this week also takes precedence.
+    const sessionDates = new Set(sessions.map(session => session.date));
     const seen = new Set();
     return weeks.map(week => {
       const date = week && sessionDate({ date: week.weekStart });
@@ -59,24 +58,33 @@
         throw new Error("Invalid or duplicate no-practice week.");
       }
       seen.add(date.date);
-      return date.date <= today && !occupiedWeeks.has(date.date)
-        ? { ...date, cancelled: true, noPractice: true, weekEnd: end, reason: "No gym reservation / 体育館の予約なし" } : null;
+      if (date.date > today) return null;
+      for (let day = 0; day < 7; day++) {
+        if (sessionDates.has(start.toISOString().slice(0, 10))) return null;
+        start.setUTCDate(start.getUTCDate() + 1);
+      }
+      return { ...date, cancelled: true, noPractice: true, weekEnd: end, reason: "No gym reservation / 体育館の予約なし" };
     }).filter(Boolean);
   }
 
   function collectSeries(sessions, noPracticeWeeks) {
     const todayKey = getTodayKey();
-    const pastSessions = sessions.filter((session) => String(session.date || "") < todayKey);
-    const cancellations = pastSessions.filter(isCancelled).map((session) => {
-      const date = sessionDate(session);
-      return date ? { ...date, cancelled: true, reason: String(session.publicNote || "").trim() } : null;
-    }).filter(Boolean).concat(noPracticePoints(noPracticeWeeks, sessions, todayKey))
-      .sort((a, b) => a.date.localeCompare(b.date));
-    const points = pastSessions
-      .filter((session) => !isCancelled(session))
-      .map(sessionPoint)
-      .filter(Boolean)
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const points = [];
+    const cancellations = [];
+    for (const session of sessions) {
+      if (String(session.date || "") >= todayKey) continue;
+      if (isCancelled(session)) {
+        const date = sessionDate(session);
+        if (date) cancellations.push({ ...date, cancelled: true, reason: String(session.publicNote || "").trim() });
+      } else {
+        const point = sessionPoint(session);
+        if (point) points.push(point);
+      }
+    }
+    for (const week of noPracticePoints(noPracticeWeeks, sessions, todayKey)) cancellations.push(week);
+    const byDate = (a, b) => a.date.localeCompare(b.date);
+    cancellations.sort(byDate);
+    points.sort(byDate);
     const grouped = new Map();
     [...points, ...cancellations].forEach((point) => {
       if (!grouped.has(point.year)) grouped.set(point.year, { points: [], cancellations: [] });
@@ -201,16 +209,17 @@
     };
   }
 
-  function drawChart(series) {
+  function drawChart(series, maxTotal) {
     hideTooltip();
     const canvas = document.getElementById("attendance-chart");
     if (!canvas || !window.CanvasRenderingContext2D) return;
     const wrap = canvas.parentElement;
     const width = Math.max(1, Math.floor(wrap.clientWidth));
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    if (chartState && chartState.layout.width === width && chartState.ratio === ratio) return;
     const cancelledSeries = series.filter(item => item.cancellations.length);
     const bandHeight = cancelledSeries.length * 28 + (cancelledSeries.length ? 22 : 0);
     const height = (width < 620 ? 390 : 470) + bandHeight;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(width * ratio);
     canvas.height = Math.floor(height * ratio);
     canvas.style.width = `${width}px`;
@@ -219,7 +228,6 @@
     if (!context) return;
     context.scale(ratio, ratio);
 
-    const maxTotal = Math.max(...series.flatMap((item) => item.points.map((point) => point.total)), 0);
     const layout = chartLayout(width, height, maxTotal, cancelledSeries.length);
     const { margin, plotWidth, plotHeight, yMax } = layout;
     context.clearRect(0, 0, width, height);
@@ -323,7 +331,7 @@
     context.textAlign = "center";
     context.fillText("People / 人", 0, 0);
     context.restore();
-    chartState = { canvas, hitPoints, layout };
+    chartState = { canvas, hitPoints, layout, ratio };
   }
 
   function hideTooltip() {
@@ -399,7 +407,8 @@
     if (figure) figure.hidden = series.length === 0;
     if (!series.length) return;
 
-    drawChart(series);
+    const maxTotal = points.reduce((max, point) => Math.max(max, point.total), 0);
+    drawChart(series, maxTotal);
     const canvas = document.getElementById("attendance-chart");
     if (canvas) {
       canvas.addEventListener("pointermove", queueNearestPoint);
@@ -420,7 +429,7 @@
     let resizeFrame = 0;
     window.addEventListener("resize", () => {
       window.cancelAnimationFrame(resizeFrame);
-      resizeFrame = window.requestAnimationFrame(() => drawChart(series));
+      resizeFrame = window.requestAnimationFrame(() => drawChart(series, maxTotal));
     });
   }
 
