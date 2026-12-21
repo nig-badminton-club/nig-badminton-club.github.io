@@ -1,6 +1,5 @@
 (function () {
-  const { loadData, validateData, safeHref } = window.NigBadmintonPublic;
-  const publicDataFreshHours = 7 * 24;
+  const { loadData, validateData, safeHref, escapeHtml, getTodayKey, isCancelled, formatDateTime, renderUpdateInfo } = window.NigBadmintonPublic;
   let practiceDateFormatter;
 
   function formatDate(dateString) {
@@ -12,35 +11,10 @@
     return practiceDateFormatter.format(date);
   }
 
-  function formatDateTimeParts(value) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      const fallback = String(value || "");
-      return { en: fallback, ja: fallback };
-    }
-    const options = {
-      timeZone: "Asia/Tokyo",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    };
-    const english = new Intl.DateTimeFormat("en-US", options).format(date);
-    const japanese = new Intl.DateTimeFormat("ja-JP", options).format(date);
-    return { en: `${english} JST`, ja: japanese };
-  }
-
-  function formatDateTime(value) {
-    const parts = formatDateTimeParts(value);
-    return `${parts.en} / ${parts.ja}`;
-  }
-
   function findNextSession(sessions) {
-    const todayKey = getTodayKey();
     const now = Date.now();
     return sessions.find((session) => {
-      if (session.date < todayKey || isCancelled(session)) return false;
+      if (isCancelled(session)) return false;
       const end = /^\d{2}:\d{2}-(\d{2}:\d{2})$/.exec(String(session.time || ""));
       const endedAt = end ? new Date(`${session.date}T${end[1]}:00+09:00`).getTime() : NaN;
       return !Number.isFinite(endedAt) || endedAt > now;
@@ -53,42 +27,23 @@
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }
 
-  function isCancelled(session) {
-    return session.status === "cancelled" || session.responseStatus === "cancelled";
-  }
-
   function sessionFormUrl(session) {
     return !isCancelled(session) && ["open", "changes-open"].includes(session.responseStatus)
       ? safeHref(session.formUrl) : "";
   }
 
-  function getTodayKey() {
-    const today = new Date();
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Asia/Tokyo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(today);
-    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-    return `${values.year}-${values.month}-${values.day}`;
-  }
-
   function upcomingSessions(sessions) {
     const todayKey = getTodayKey();
+    const now = Date.now();
     return sessions
-      .filter((session) => validDate(session.date) && session.date >= todayKey)
-      .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-  }
-
-  function escapeHtml(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (character) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      "\"": "&quot;",
-      "'": "&#39;",
-    }[character]));
+      .filter((session) => session.date >= todayKey && validDate(session.date))
+      .map(session => {
+        if (session.date !== todayKey || !["open", "changes-open"].includes(session.responseStatus)) return session;
+        const start = String(session.time || "").split("-")[0];
+        const cutoff = Date.parse(`${session.date}T${start}:00+09:00`) - 30 * 60 * 1000;
+        return now >= cutoff ? { ...session, responseStatus: "closed" } : session;
+      })
+      .sort((a, b) => a.date.localeCompare(b.date));
   }
 
   function formatCount(value) {
@@ -120,7 +75,7 @@
     return parts.join(" · ");
   }
 
-  function renderNextSession(session) {
+  function renderNextSession(session, groupUrl) {
     const title = document.getElementById("next-session-title");
     const location = document.getElementById("next-session-location");
     const reservation = document.getElementById("next-session-reservation");
@@ -145,11 +100,17 @@
       reservation.textContent = reservationDetailsText(session);
       reservation.hidden = !reservation.textContent;
     }
-    const formUrl = sessionFormUrl(session);
-    if (formUrl) {
-      form.href = formUrl;
+    const manual = session.responseStatus === "manual";
+    const href = manual ? safeHref(groupUrl) : sessionFormUrl(session);
+    if (href) {
+      form.href = href;
       form.removeAttribute("aria-disabled");
       form.removeAttribute("tabindex");
+      if (manual) {
+        form.removeAttribute("data-analytics-event");
+        form.textContent = "Open the Google Group / Google Groupの案内を開く";
+        return;
+      }
       form.textContent = session.responseStatus === "changes-open"
         ? "Update Attendance / 出欠を変更"
         : "Attendance Form / 出欠フォーム";
@@ -157,11 +118,12 @@
       form.removeAttribute("href");
       form.setAttribute("aria-disabled", "true");
       form.tabIndex = -1;
-      form.textContent = session.responseStatus === "upcoming"
-        ? "Opens during the practice week / 練習週に受付開始"
-        : session.responseStatus === "unavailable"
-          ? "Attendance form unavailable / 出欠フォームを利用できません"
-        : "Attendance form closed / 出欠フォーム受付終了";
+      const labels = {
+        manual: "Organized via the Google Group / Google Groupで個別案内",
+        upcoming: "Opens during the practice week / 練習週に受付開始",
+        closed: "Attendance form closed / 出欠フォーム受付終了",
+      };
+      form.textContent = labels[session.responseStatus] || "Attendance form unavailable / 出欠フォームを利用できません";
     }
   }
 
@@ -210,6 +172,9 @@
 
   function responseStateText(session) {
     if (isCancelled(session)) return "This practice has been cancelled. Please check the Google Group for the reason and any next steps. / この練習は中止になりました。理由と今後の対応はGoogle Groupで確認してください。";
+    if (session.responseStatus === "manual") {
+      return "For this additional practice, check the Google Group for attendance, roles and key arrangements. / 追加練習の出欠・担当・鍵の受け渡しはGoogle Groupの案内をご確認ください。";
+    }
     if (session.responseStatus === "upcoming") {
       return "The attendance form opens during the week of the practice. / 出欠フォームは練習のある週に受付を開始します。";
     }
@@ -219,8 +184,7 @@
     if (session.responseStatus === "changes-open") {
       return "You can still update your attendance through the same form until 30 minutes before practice. A response indicating attendance that is submitted after Thursday 17:00 is added to the attendance list but is not included in automatic role selection. The respondent receives a reminder to reply before the deadline whenever possible. / 練習開始30分前までは同じフォームから出欠を変更できます。木曜17:00以降の新しい参加登録も出欠には反映しますが、自動担当選出の対象には含めません。回答者本人へ、次回以降はできるだけ締切前に回答していただくよう、ご案内メールを送ります。";
     }
-    if (!["open", "changes-open"].includes(session.responseStatus)) return "Attendance status is unavailable. Please check the Google Group for updates. / 出欠の受付状況を確認できません。最新の情報はGoogle Groupで確認してください。";
-    return "The attendance form is open. / 出欠回答を受け付けています。";
+    return "Attendance status is unavailable. Please check the Google Group for updates. / 出欠の受付状況を確認できません。最新の情報はGoogle Groupで確認してください。";
   }
 
   function renderSessions(sessions, nextSession) {
@@ -271,7 +235,7 @@
           </div>
           ${reservationMarkup}
           ${countMarkup}
-          ${keyPickupStatusBlock(session)}
+          ${session.responseStatus === "manual" ? "" : keyPickupStatusBlock(session)}
           ${changeWindowMarkup}
           ${publicNote}
           ${formLink ? `<div>${formLink}</div>` : ""}
@@ -281,7 +245,7 @@
     const laterMarkup = laterSessions.length
       ? `<div class="session-date-list" aria-label="Later practice dates / 以降の練習日">
           ${laterSessions.map((session) => {
-            const cancelled = session.status === "cancelled" || session.responseStatus === "cancelled";
+            const cancelled = isCancelled(session);
             const state = cancelled ? "cancelled" : session.status === "tentative" ? "tentative" : "";
             const label = state ? ` — ${formatStatus(state)}` : "";
             return `<span class="session-date-item${state ? ` is-${state}` : ""}">${escapeHtml(formatDate(session.date))}${escapeHtml(label)}</span>`;
@@ -291,11 +255,20 @@
     container.innerHTML = detailedMarkup + laterMarkup;
   }
 
+  function policyRequirement(item) {
+    // Older published summaries still count guests. Retire this translation
+    // once the publisher and its retained summary both use the member rule.
+    if (typeof item === "string" && item.includes("締切時点で参加表明がゲスト込みで3人以下の場合、通常練習は中止です。")) {
+      return "Regular practice requires at least 4 club members to sign up before Thursday 17:00. Guests do not count toward this minimum. If practice is cancelled, members can arrange an informal session through the Google Group. / 通常練習は、木曜17:00より前に参加を表明した部員が4名以上の場合に開催します。ゲストはこの人数に含めません。中止の場合は、Google Groupで連絡を取り合って自主練習を調整できます。";
+    }
+    return item;
+  }
+
   function renderPolicy(policy = {}) {
     const container = document.getElementById("policy-content");
     if (!container) return;
     const eligible = (policy.eligible || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("");
-    const requirements = (policy.requirements || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+    const requirements = (policy.requirements || []).map((item) => `<li>${escapeHtml(policyRequirement(item))}</li>`).join("");
     container.innerHTML = `
       <div>
         <h3>Who can join / 参加対象</h3>
@@ -321,12 +294,6 @@
   }
 
   function renderMeta(data) {
-    const generatedAt = document.getElementById("generated-at");
-    if (generatedAt) {
-      generatedAt.textContent = data.generatedAt
-        ? `Website data updated / サイトデータ更新: ${formatDateTime(data.generatedAt)}`
-        : "";
-    }
     const groupLink = document.getElementById("group-link");
     const membership = data.membership || {};
     const membershipUrl = safeHref(membership.requestUrl || "join.html");
@@ -357,48 +324,20 @@
     const mapUrl = safeHref(venue.mapUrl);
     const mapEmbedUrl = safeHref(venue.mapEmbedUrl);
     if (mapLink && mapUrl) mapLink.href = mapUrl;
-    if (mapEmbed && mapEmbedUrl) mapEmbed.src = mapEmbedUrl;
-  }
-
-  function renderDataHealth(data) {
-    const banner = document.getElementById("data-health");
-    if (!banner) return;
-    const generatedAt = new Date(data.generatedAt || "");
-    const ageHours = (Date.now() - generatedAt.getTime()) / (60 * 60 * 1000);
-    // The backend refreshes unchanged public data every week. Allow one
-    // trigger interval plus deployment propagation before warning visitors.
-    if (Number.isFinite(ageHours) && ageHours >= 0 && ageHours <= publicDataFreshHours + 0.25) {
-      banner.hidden = true;
-      banner.textContent = "";
-      return;
-    }
-    banner.hidden = false;
-    const english = document.createElement("span");
-    const japanese = document.createElement("span");
-    english.lang = "en";
-    japanese.lang = "ja";
-    if (data.generatedAt) {
-      const updated = formatDateTimeParts(data.generatedAt);
-      english.textContent = `The website may not have the latest data (last updated: ${updated.en}). Members can check the Google Calendar for the current schedule.`;
-      japanese.textContent = `サイトの情報が最新でない可能性があります（最終更新: ${updated.ja}）。最新の予定は部員用Googleカレンダーで確認できます。`;
-    } else {
-      english.textContent = "The website's last update time is unavailable.";
-      japanese.textContent = "サイトの最終更新時刻を確認できません。";
-    }
-    banner.replaceChildren(english, japanese);
+    if (mapEmbed && mapEmbedUrl && mapEmbed.src !== mapEmbedUrl) mapEmbed.src = mapEmbedUrl;
   }
 
   loadData()
     .then((data) => {
       validateData(data);
       renderMeta(data);
-      renderDataHealth(data);
+      renderUpdateInfo(data);
       renderMemberStats(data.memberStats || {});
       renderPolicy(data.policy || {});
       if (document.getElementById("session-list") || document.getElementById("next-session-title")) {
         const sessions = upcomingSessions(data.sessions);
         const nextSession = findNextSession(sessions);
-        renderNextSession(nextSession);
+        renderNextSession(nextSession, data.groupUrl);
         renderSessions(sessions, nextSession);
       }
     })

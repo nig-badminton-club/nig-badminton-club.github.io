@@ -536,13 +536,6 @@ code {
   font-size: 0.92rem;
 }
 
-.operation-details {
-  margin-top: 16px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
 .operation-note {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -856,51 +849,6 @@ code {
   gap: 14px;
 }
 
-.request-form label {
-  display: grid;
-  gap: 6px;
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.request-form input,
-.request-form textarea {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 10px 12px;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 400;
-  background: white;
-}
-
-.request-form textarea {
-  resize: vertical;
-}
-
-.checkbox-label {
-  grid-template-columns: 20px minmax(0, 1fr);
-  align-items: start;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.checkbox-label input {
-  width: auto;
-  margin-top: 4px;
-}
-
-.website-field,
-.hidden-frame {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .form-status {
   min-height: 24px;
   margin: 0;
@@ -946,7 +894,6 @@ footer {
   .trend-intro,
   .policy-content,
   .join-grid,
-  .operation-details,
   .join-request-layout {
     grid-template-columns: 1fr;
   }

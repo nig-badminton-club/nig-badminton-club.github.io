@@ -56,7 +56,10 @@ async function renderPage(htmlPath, scriptPath, data, configure = () => {}) {
   return dom;
 }
 
-const baseData = { ...JSON.parse(read("data/public.json")), noPracticeWeeks: [] };
+const baseData = {
+  sessions: [], noPracticeWeeks: [], policy: {}, venue: {},
+  membership: { formUrl: "https://docs.google.com/forms/d/e/fixture/viewform" },
+};
 
 function publicDataDom() {
   const dom = new JSDOM(read("join.html"), { runScripts: "outside-only", url: "https://example.test/" });
@@ -67,7 +70,7 @@ function publicDataDom() {
 
 test("shared loader isolates concurrent JSONP callbacks and validates without a silent fallback", async () => {
   const { window } = publicDataDom();
-  window.NIG_BADMINTON_PUBLIC_JSONP_URL = "https://example.test/live";
+  window.NIG_BADMINTON_PUBLIC_JSONP_URL = "https://example.test/live?callback=old#section";
   window.Date.now = () => 123;
   let fetches = 0;
   window.fetch = async () => { fetches++; return { ok: true, json: async () => baseData }; };
@@ -76,6 +79,7 @@ test("shared loader isolates concurrent JSONP callbacks and validates without a 
   const scripts = [...window.document.querySelectorAll('script[src^="https://example.test/live"]')];
   const callbacks = scripts.map(script => new URL(script.src).searchParams.get("callback"));
   assert.notEqual(callbacks[0], callbacks[1]);
+  assert.ok(scripts.every(script => new URL(script.src).searchParams.getAll("callback").length === 1));
   window[callbacks[1]]({ sessions: [] });
   window[callbacks[0]]({ sessions: null });
   const results = await Promise.all(pending);
@@ -129,7 +133,7 @@ test("shared loader tries configured JSONP first and falls back only on transpor
 test("next practice skips finished, cancelled and invalid dates and never reopens a stale form", async () => {
   const formUrl = "https://docs.google.com/forms/d/e/example/viewform";
   const data = { ...baseData, sessions: [
-    { sessionId: "2026-10-09", date: "2026-10-09", time: "19:00-21:00", status: "scheduled", responseStatus: "closed", formUrl },
+    { sessionId: "2026-10-09", date: "2026-10-09", time: "19:00-21:00", status: "scheduled", responseStatus: "changes-open", formUrl },
     { sessionId: "2026-10-10", date: "2026-10-10", status: "scheduled", responseStatus: "cancelled", formUrl },
     { sessionId: "2026-10-11", date: "2026-10-11", status: "cancelled", responseStatus: "open", formUrl },
     { sessionId: "2026-10-12", date: "2026-10-12", status: "scheduled", responseStatus: "upcoming", formUrl },
@@ -168,6 +172,37 @@ for (const [page, script, target, errorText] of [
     }
   });
 }
+
+test("the schedule closes a stale form link at the advertised Tokyo cutoff", async () => {
+  const session = { sessionId: "2026-10-09", date: "2026-10-09", time: "19:00-21:00", status: "scheduled",
+    responseStatus: "changes-open", formUrl: "https://example.test/attendance" };
+  for (const [time, open] of [["18:29:59", true], ["18:30:00", false]]) {
+    const dom = await renderPage("index.html", "assets/app.js", { ...baseData, sessions: [session] }, window => {
+      const instant = Date.parse(`2026-10-09T${time}+09:00`);
+      window.Date = class extends Date {
+        constructor(...args) { super(...(args.length ? args : [instant])); }
+        static now() { return instant; }
+      };
+    });
+    const document = dom.window.document;
+    assert.equal(document.querySelector("#next-session-form").hasAttribute("href"), open);
+    assert.equal(Boolean(document.querySelector(".session-form-link")), open);
+  }
+});
+
+test("an additional practice directs members to the group without offering the weekly Form", async () => {
+  const session = { sessionId: "2099-07-18", date: "2099-07-18", time: "19:00-21:00", status: "scheduled",
+    responseStatus: "manual", formUrl: "https://example.test/stale", keyPickupStatus: "pending" };
+  const groupUrl = "https://groups.google.com/g/fixture";
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, groupUrl, sessions: [session] });
+  const document = dom.window.document;
+  assert.equal(document.getElementById("next-session-form").href, groupUrl);
+  assert.equal(document.getElementById("next-session-form").hasAttribute("data-analytics-event"), false);
+  assert.match(document.getElementById("next-session-form").textContent, /Google Group/);
+  const card = document.querySelector(".session-card");
+  assert.match(card.textContent, /追加練習の出欠/);
+  assert.equal(card.querySelector(".counts, .session-form-link, .key-pickup-status"), null);
+});
 
 test("schedule cards preserve response states, reservation times, privacy and the four-card boundary", async () => {
   const formUrl = "https://docs.google.com/forms/d/e/example/viewform";
@@ -238,6 +273,19 @@ test("cancelled and tentative states remain visible on both sides of the compact
     assert.equal(compact.getAttribute("aria-hidden"), null);
     assert.doesNotMatch(compact.textContent, /19:00|21:00/);
   }
+});
+
+test("an older summary shows the four-member rule without changing other requirements", async () => {
+  const requirements = [
+    "Indoor shoes / 体育館シューズ",
+    "If 3 or fewer people, including guests, have registered by Thursday 17:00, the regular practice is cancelled. / 木曜17:00の締切時点で参加表明がゲスト込みで3人以下の場合、通常練習は中止です。",
+  ];
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, policy: { requirements } });
+  const policy = dom.window.document.getElementById("policy-content").textContent;
+  assert.match(policy, /Indoor shoes/);
+  assert.match(policy, /at least 4 club members.*Guests do not count/);
+  assert.match(policy, /部員が4名以上.*ゲストはこの人数に含めません/);
+  assert.doesNotMatch(policy, /including guests|ゲスト込み/);
 });
 
 test("invalid dates are excluded and public notices and policy render as text, not markup", async () => {
@@ -486,6 +534,17 @@ test("breaks share one bar per year while retaining reasons, date ranges and att
     assert.doesNotMatch(tooltip.textContent, /2025\/11/);
     assert.doesNotMatch(tooltip.textContent, /Total \/ 合計/);
   }
+});
+
+test("a later booking this week takes priority over a break through Sunday, even across a year boundary", async () => {
+  const week = { weekStart: "2026-12-28", weekEnd: "2027-01-03", reason: "no-reservation" };
+  const dom = await renderPage("attendance.html", "assets/attendance.js", {
+    ...baseData, sessions: [{ date: week.weekEnd, status: "scheduled" }], noPracticeWeeks: [week],
+  }, window => {
+    const OriginalDate = window.Date;
+    window.Date = class extends OriginalDate { constructor(...args) { super(...(args.length ? args : ["2026-12-30T12:00:00+09:00"])); } };
+  });
+  assert.match(dom.window.document.getElementById("cancelled-records-body").textContent, /No recorded cancellations/);
 });
 
 test("a confirmed no-practice week can stand alone across a year boundary, and invalid history fails visibly", async () => {
