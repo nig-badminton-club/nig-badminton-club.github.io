@@ -785,8 +785,30 @@ code {
   cursor: pointer;
 }
 
+.records-heading {
+  align-items: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.records-heading p {
+  margin-bottom: 0;
+}
+
+.records-heading p [lang="en"] {
+  display: block;
+}
+
+.records-actions {
+  display: grid;
+  flex-shrink: 0;
+  max-width: 45%;
+  gap: 10px;
+}
+
 .download-action {
-  min-width: 210px;
+  min-width: 0;
 }
 
 .attendance-table {
@@ -1070,8 +1092,39 @@ footer {
     min-height: 390px;
   }
 
-  .attendance-table {
-    min-width: 620px;
+  .records-heading h2 [lang="en"],
+  .records-table [lang="en"] {
+    display: block;
+  }
+
+  .records-heading .separator,
+  .records-table .separator {
+    display: none;
+  }
+
+  .records-actions {
+    max-width: none;
+  }
+
+  .download-action {
+    padding-inline: 8px;
+  }
+
+  .records-table {
+    font-size: 0.9375rem;
+  }
+
+  .records-table th,
+  .records-table td {
+    padding: 10px clamp(3px, 4vw - 10px, 14px);
+  }
+
+  .records-table th {
+    white-space: nowrap;
+  }
+
+  .records-table tbody th {
+    font-weight: 500;
   }
 
   .cancelled-table {

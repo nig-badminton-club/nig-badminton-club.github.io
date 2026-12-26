@@ -14,7 +14,7 @@
     <title>Attendance Trends / 参加者数の推移 | NIG Badminton Club</title>
     <meta name="description" content="Year-over-year attendance trends for NIG Badminton Club. / 遺伝研バドミントン部の参加者数を年ごとに比較するページ。">
     <link rel="icon" href="favicon.svg?v=20261021-1" type="image/svg+xml">
-    <link rel="stylesheet" href="assets/styles.css?v=20261226-2">
+    <link rel="stylesheet" href="assets/styles.css?v=20261226-3">
     <script defer src="data/config.js"></script>
     <script defer src="assets/public-data.js?v=20261226-1"></script>
     <script defer src="assets/attendance.js?v=20261226-2"></script>
@@ -100,22 +100,24 @@
       </section>
 
       <section class="attendance-records" aria-labelledby="records-title">
-        <div class="section-heading">
+        <div class="section-heading records-heading">
           <div>
-            <h2 id="records-title" tabindex="-1"><span lang="en">Recorded practices</span> / 集計済みの練習</h2>
-            <p class="muted"><span lang="en">The table shows the latest 20 practices by default. The TSV always includes all records.</span> / 初期表示は最新20件です。TSVには常に全件が含まれます。</p>
-            <button id="attendance-records-toggle" class="text-link" type="button" aria-expanded="false" aria-controls="attendance-records-body" hidden><span lang="en">Show all</span> / 全件を表示</button>
+            <h2 id="records-title" tabindex="-1"><span lang="en">Recorded practices</span> <span class="separator">/</span> 集計済みの練習</h2>
+            <p class="muted"><span lang="en">The table shows the latest 20 practices by default. The TSV always includes all records.</span> 初期表示は最新20件です。TSVには常に全件が含まれます。</p>
           </div>
-          <a id="attendance-download" class="primary-action download-action" aria-disabled="true">Download TSV / TSVをダウンロード</a>
+          <div class="records-actions">
+            <button id="attendance-records-toggle" class="text-link" type="button" aria-expanded="false" aria-controls="attendance-records-body" hidden><span lang="en">Show all</span> / 全件を表示</button>
+            <a id="attendance-download" class="primary-action download-action" aria-disabled="true">Download TSV / TSVをダウンロード</a>
+          </div>
         </div>
         <div class="table-wrap" role="group" aria-labelledby="records-title" tabindex="0">
-          <table class="attendance-table">
+          <table class="attendance-table records-table">
             <thead>
               <tr>
-                <th scope="col">Date / 練習日</th>
-                <th scope="col">Attending / 参加回答者</th>
-                <th scope="col">Guests / ゲスト</th>
-                <th scope="col">Total / 合計</th>
+                <th scope="col"><span lang="en">Date</span> <span class="separator">/</span> 練習日</th>
+                <th scope="col"><span lang="en">Attending</span> <span class="separator">/</span> 参加回答者</th>
+                <th scope="col"><span lang="en">Guests</span> <span class="separator">/</span> ゲスト</th>
+                <th scope="col"><span lang="en">Total</span> <span class="separator">/</span> 合計</th>
               </tr>
             </thead>
             <tbody id="attendance-records-body"></tbody>
