@@ -94,6 +94,24 @@ preview may load configured third-party resources; it is separate from the local
 mock suite. Do not modify automation-maintained `docs/data/public.json` just to
 simulate a state: rendering tests accept in-memory fixtures.
 
+### Optional browser checklist
+
+For page edits, use the preview above to catch layout and keyboard issues
+jsdom can miss. To test offline, block third-party requests and intercept
+`data/public.json` with an in-memory request fixture. No live edits are needed.
+
+- Check 320px, 375px and desktop (1280px) widths at 100% and 200% text size.
+  In the console, set `document.documentElement.style.fontSize = "200%"`
+  and restore the default with `document.documentElement.style.fontSize = ""`.
+- At each size, check for clipped text. In the console,
+  `document.documentElement.scrollWidth > document.documentElement.clientWidth`
+  should return `false` even when a table scrolls inside its wrapper.
+- Check for visible focus as you Tab to the officers table wrapper on
+  `about.html` at 320px. ArrowRight should scroll only the table horizontally.
+- In the fixture, give a past cancellation a long `publicNote` (try
+  `"Closed. ".repeat(200)`). Hover or tap its × on `attendance.html`. Oversized
+  details should appear in full between canvas and caption and close on Escape.
+
 ## Public data loading and TSV output
 
 The browser reads `docs/data/config.js`. With the intentionally blank
