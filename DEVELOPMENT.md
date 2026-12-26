@@ -97,21 +97,37 @@ simulate a state: rendering tests accept in-memory fixtures.
 The browser reads `docs/data/config.js`. With the intentionally blank
 `NIG_BADMINTON_PUBLIC_JSONP_URL`, it fetches `data/public.json` relative to the
 page with `cache: "no-cache"`. The browser revalidates on each load and can reuse
-the response body when the server reports it unchanged. The schedule temporarily
-displays the four-member rule for older summaries that counted guests. Remove
-that translation once the publisher and published data both use the new rule.
-A configured JSONP URL is tried first. A load
-error or five-second timeout falls back to the committed JSON. There is no
+the response body when the server reports it unchanged. The static fetch has a
+10-second timeout that includes reading the response body. After a load failure,
+select **Retry / 再試行** to reload the page. There is no automatic retry.
+
+A configured JSONP URL is tried first. A load error or five-second timeout
+falls back to the committed JSON. There is no
 server-side environment-variable or CLI override and no local build/cache to
 regenerate. Use the HTTP preview rather than opening HTML via `file:`.
 The schedule, attendance and membership pages use the same loading order and
 reject unsuccessful HTTP responses before rendering their JSON bodies.
+
+The schedule temporarily displays the four-member rule for older summaries
+that counted guests. Remove that translation once the publisher and published
+data both use the new rule.
 
 The entire JSON file is public, including values the schedule hides.
 `npm run validate:site` rejects duplicate keys within any object (including
 equivalent JSON escapes) and unquoted `NaN`, `Infinity` and `-Infinity` before
 checking fields. Test these cases through the CLI with temporary raw JSON
 fixtures. Serializing a dictionary would erase duplicates.
+
+Static validation checks `membership.formUrl` and every `sessions[].formUrl`,
+even when the schedule hides the link. Both fields may be omitted or set to
+`""`, except that manual sessions require `""`. Otherwise use an HTTP(S) URL
+with a dotted domain name and no credentials. Google Forms respondent links
+end in `d/e/<id>/viewform` or `d/<id>/viewform`. The `/forms/` segment is
+required on `docs.google.com` and optional on `forms.google.com`. An account
+or domain prefix may appear on either side of that segment. Short links from
+`forms.gle` and `goo.gl/forms/` are supported. The check rejects individual
+response edits and key-pickup confirmations in queries and fragments. It runs
+offline and cannot verify the destination of an opaque redirect.
 
 Static validation limits `keyPickupStatus` to the aggregate states recognized by
 `keyPickupStatusBlock` in `app.js` (`confirmed`, `pending`, `awaiting-assignment`,

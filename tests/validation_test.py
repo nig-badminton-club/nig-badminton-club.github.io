@@ -16,6 +16,8 @@ SESSION = {"sessionId": "2026-10-16", "date": "2026-10-16", "status": "scheduled
            "responseStatus": "closed", "roleStatus": "assigned", "attendingCount": 4,
            "guestCount": 0, "absentCount": 0, "unansweredCount": 2}
 DATA = {"clubName": "Fixture club", "venue": {}, "policy": {}, "sessions": [SESSION]}
+FORM = "https://docs.google.com/forms/d/e/fixture/viewform"
+SHEET_PATH = "spreadsheets" + "/d/"  # Exercise the pattern scan in the temporary site.
 
 
 class PublicDataTest(unittest.TestCase):
@@ -86,6 +88,62 @@ class PublicDataTest(unittest.TestCase):
         for patch in [{"formUrl": "https://example.test/form"}, {"attendingCount": 0}]:
             self.assertTrue(validator.validate_public_data({**DATA, "sessions": [{**session, **patch}]}))
 
+    def test_public_form_links_and_prefilled_answers_are_supported(self):
+        for index, url in enumerate([
+            "", "http://example.test:8080/signup", "https://example.test/form?edit=1",
+            "https://sign-up.example.test/", "https://例え.test/form",
+            FORM, FORM + "?usp=pp_url&entry.1=one%26edit2%3Dtwo%23action%3DconfirmKeyPickup",
+            "https://docs.google.com/forms/u/1/d/e/public_fixture/viewform?usp=sf_link",
+            "https://forms.gle/fixture", "https://goo.gl/forms/fixture?usp=sharing",
+        ]):
+            with self.subTest(case=index):
+                data = {**DATA, "membership": {"formUrl": url}, "sessions": [{**SESSION, "formUrl": url}]}
+                self.assertEqual(validator.validate_public_data(data), [])
+
+    def test_google_respondent_paths(self):
+        for host in ("docs", "forms"):
+            base = f"https://{host}.google.com"
+            for index, (path, expected) in enumerate([
+                ("/forms/d/legacy-fixture/viewform/", True),
+                ("/a/example.test/forms/d/fixture/viewform", True),
+                ("/forms/a/example.test/d/e/fixture/viewform", True),
+                ("/u/0/forms/a/example.test/D/E/fixture/ViewForm", True),
+                ("/a/example.test/forms/u/1/D/fixture/VIEWFORM", True),
+                ("/d/e/fixture/viewform", host == "forms"),
+                ("/u/0/d/fixture/viewform", host == "forms"),
+                ("/u/0/u/1/forms/d/fixture/viewform", False),
+                ("/forms/a/example.test/u/1/d/fixture/viewform", False),
+                ("/forms/u/name/d/fixture/viewform", False),
+                ("/forms/d/fixture/edit", False),
+            ]):
+                with self.subTest(host=host, case=index):
+                    self.assertEqual(validator.valid_form_url(base + path), expected)
+
+    def test_both_form_fields_reject_nonpublic_links(self):
+        session = {**SESSION, "responseStatus": "open"}
+        for index, url in enumerate([
+            None, False, 1, [], {}, "see " + FORM, FORM + "\nmore", "https://example.test/form pasted",
+            "/signup", "//example.test/form", "javascript:alert(1)", "ftp://example.test/form",
+            "https://", "https://[example", "https://example.test:bad/form", "https://reader@example.test/form",
+            "https://localhost/form", "https://bad_name.test/", "https://bad..test/",
+            "https://-bad.test/", "https://bad-.test/", "https://[v1.example.test]/",
+            "https://DOCS.Google.com/forms/d/fixture/edit", FORM + "/edit",
+            "https://docs.google。com/forms/d/fixture/edit",
+            f"https://docs.google.com/{SHEET_PATH}fixture/edit",
+            "https://drive.google.com/open?id=fixture", "https://script.google.com/macros/s/fixture/exec",
+            "https://forms.gle/", "https://goo.gl/fixture",
+            FORM + "?edit2=sample", FORM + "#%65dit2=sample", FORM + "#section?ed%69t2=sample",
+            "https://forms.gle/fixture?usp=sharing&ed%69t2=",
+            "https://example.test/form?%61ction=confirmKeyPickup",
+            "https://goo.gl/forms/fixture#action=confirm%4BeyPickup",
+        ]):
+            with self.subTest(case=index):
+                data = {**DATA, "membership": {"formUrl": url}, "sessions": [{**session, "formUrl": url}]}
+                message = "\n".join(validator.validate_public_data(data))
+                self.assertIn("membership.formUrl", message)
+                self.assertIn("sessions[0].formUrl", message)
+                self.assertNotRegex(message, r"fixture|sample|https?:|edit2|confirmKeyPickup")
+
     def test_invalid_shapes_and_duplicate_ids_are_rejected(self):
         for data in [None, [], {"sessions": {}}, {**DATA, "sessions": [None]},
                      {**DATA, "sessions": [DATA["sessions"][0]] * 2}]:
@@ -117,6 +175,28 @@ class PublicDataTest(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         self.assertEqual(result.stderr, "")
         return result.stdout
+
+    def test_entrypoint_rejects_private_links_even_when_hidden(self):
+        editor = "https://docs.google.com/forms/d/fixture/edit"
+        confirmation = "https://example.test/#action=confirmKeyPickup"
+        cancelled = {**SESSION, "sessionId": "fixture", "status": "cancelled", "responseStatus": "cancelled",
+                     "attendingCount": None, "absentCount": None, "unansweredCount": None, "guestCount": None}
+        with self.fixture_site() as root:
+            path = root / "docs/data/public.json"
+            respondent = "https://forms.google.com/a/example.test/d/fixture/viewform"
+            path.write_text(json.dumps({**DATA, "membership": {"formUrl": respondent}, "sessions": [cancelled]}))
+            self.check_site(root, 0)
+            for field, patch in [
+                ("membership.formUrl", {"membership": {"formUrl": editor}}),
+                ("membership.formUrl", {"membership": {"formUrl": f"https://docs.google.com/{SHEET_PATH}fixture"}}),
+                ("sessions[0].formUrl", {"sessions": [{**SESSION, "formUrl": FORM + "?%65dit2=sample"}]}),
+                ("sessions[1].formUrl", {"sessions": [SESSION, {**cancelled, "formUrl": confirmation}]}),
+            ]:
+                with self.subTest(field=field):
+                    path.write_text(json.dumps({**DATA, **patch}))
+                    output = self.check_site(root, 1)
+                    self.assertIn(field, output)
+                    self.assertNotRegex(output, r"fixture|sample|https?:|2026-10-16|edit2|confirmKeyPickup|spreadsheets")
 
     def test_entrypoint_validates_public_json_before_fields(self):
         session = {**SESSION, "attendingCount": None, "publicNote": "NOTE"}
@@ -155,15 +235,14 @@ class PublicDataTest(unittest.TestCase):
                 if fragment == "missing":
                     self.assertIn("missing local anchor", output)
             (docs / "index.html").write_text('<a href="privacy.html#details">Privacy</a>')
-            private_pattern = "spreadsheets" + "/d/"
             for excluded in ["node_modules", ".git", "build"]:
                 target = root / "nested" / excluded / "deeper" / "private.txt"
                 target.parent.mkdir(parents=True)
-                target.write_text(private_pattern)
+                target.write_text(SHEET_PATH)
             self.check_site(root, 0)
             target = root / "nested" / "source" / ".private.txt"
             target.parent.mkdir()
-            target.write_text(private_pattern)
+            target.write_text(SHEET_PATH)
             self.assertIn("nested/source/.private.txt", self.check_site(root, 1))
 
     def test_no_practice_weeks_have_valid_nonconflicting_public_ranges(self):

@@ -5,7 +5,11 @@ import sys
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, urlparse, urlsplit
+
+
+DNS_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+DOMAIN = rf"{DNS_LABEL}(?:\.{DNS_LABEL})+"
 
 
 class PublicJSONError(ValueError):
@@ -26,6 +30,43 @@ def reject_constant(_):
 def load_public_data(path):
     return json.loads(path.read_bytes().decode("utf-8"),
                       object_pairs_hook=unique_object, parse_constant=reject_constant)
+
+
+def valid_form_url(value):
+    if value == "":
+        return True
+    if not isinstance(value, str) or re.search(r'[\s\x00-\x1f\x7f<>"\\]', value):
+        return False
+    try:
+        url = urlsplit(value)
+        host = (url.hostname or "").encode("idna").decode("ascii").lower().rstrip(".")
+        _ = url.port  # Access validates the port number.
+    except ValueError:
+        return False
+    if url.scheme not in ("http", "https") or url.username is not None:
+        return False
+    # urlsplit strips the brackets from IP literals, including IPvFuture.
+    if "[" in url.netloc or len(host) > 253 or not re.fullmatch(DOMAIN, host):
+        return False
+
+    # Split before decoding so a prefilled answer cannot introduce parameters.
+    for params in (url.query, re.sub(r"[?#]", "&", url.fragment)):
+        for name, answer in parse_qsl(params, keep_blank_values=True):
+            name = name.lower()
+            if name == "edit2" or (name == "action" and answer.lower() == "confirmkeypickup"):
+                return False
+
+    if host in ("docs.google.com", "forms.google.com"):
+        prefix = rf"(?:/u/\d+|/a/{DOMAIN})?"
+        forms = rf"/forms{prefix}"
+        if host == "forms.google.com":
+            forms = rf"(?:{forms})?"
+        respondent = rf"{prefix}{forms}/d/(?:e/)?[\w-]+/viewform/?"
+        return re.fullmatch(respondent, url.path, re.ASCII | re.IGNORECASE) is not None
+    if host in ("forms.gle", "goo.gl"):
+        prefix = "/forms" if host == "goo.gl" else ""
+        return re.fullmatch(prefix + r"/[\w-]+/?", url.path, re.ASCII) is not None
+    return not ("." + host).endswith((".google.com", ".googleusercontent.com", ".forms.gle", ".goo.gl"))
 
 
 def validate_public_data(data):
@@ -60,6 +101,8 @@ def validate_public_data(data):
                 valid = isinstance(value, list) and all(isinstance(item, str) for item in value)
             elif section == "memberStats" and key.endswith("Count"):
                 valid = value is None or (type(value) is int and value >= 0)
+            elif section == "membership" and key == "formUrl":
+                valid = valid_form_url(value)
             else:
                 valid = isinstance(value, str)
             if not valid:
@@ -87,6 +130,8 @@ def validate_public_data(data):
             seen.add(session_id)
         if set(session) - public_fields:
             errors.append(f"{path} contains unapproved public fields")
+        if "formUrl" in session and not valid_form_url(session["formUrl"]):
+            errors.append(f"Invalid public value for {path}.formUrl")
         if any(isinstance(value, (list, dict)) for value in session.values()):
             errors.append(f"{path} fields must contain scalar values")
             continue
@@ -210,7 +255,9 @@ def main():
             text = path.read_text(errors="ignore")
             for pattern in forbidden_patterns:
                 if re.search(pattern, text, re.IGNORECASE):
-                    failures.append(f"Forbidden public pattern {pattern!r} found in {path}")
+                    # A literal pattern can reveal a key from the payload.
+                    detail = "" if path == public_path else f" {pattern!r}"
+                    failures.append(f"Forbidden public pattern{detail} found in {path}")
 
     class LinkParser(HTMLParser):
         def __init__(self):
