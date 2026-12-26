@@ -138,7 +138,7 @@ main:focus-visible {
 
 .next-session {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 1fr auto;
   gap: 20px;
   align-items: center;
   padding: 22px 0 28px;
@@ -147,7 +147,7 @@ main:focus-visible {
 
 .member-stats {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.8fr);
+  grid-template-columns: 1fr 0.8fr;
   gap: 20px;
   align-items: center;
   padding: 22px 0 28px;
@@ -156,7 +156,7 @@ main:focus-visible {
 
 .member-counts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
@@ -237,13 +237,25 @@ code {
   gap: 12px 16px;
 }
 
+#calendar-link {
+  /* Reserve space for the closing Japanese parenthesis at a line end. */
+  text-spacing-trim: space-all;
+}
+
+#calendar-link,
+#next-session-title,
+.session-topline {
+  text-wrap: balance;
+}
+
 .session-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.25rem), 1fr));
   gap: 12px;
 }
 
 .session-card {
+  container-type: inline-size;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: white;
@@ -298,6 +310,7 @@ code {
   justify-content: space-between;
   gap: 12px;
   align-items: start;
+  word-break: keep-all;
 }
 
 .session-date {
@@ -368,6 +381,17 @@ code {
   text-align: right;
 }
 
+@container (width < 14rem) {
+  .session-topline,
+  .key-pickup-status {
+    flex-wrap: wrap;
+  }
+
+  .key-pickup-status strong {
+    text-align: start;
+  }
+}
+
 .key-pickup-confirmed {
   border-left-color: var(--green);
   background: #e7f4ef;
@@ -399,6 +423,7 @@ code {
 .session-note {
   border-left: 3px solid var(--gold);
   background: #fff7e9;
+  overflow-wrap: anywhere;
 }
 
 .session-form-link {
@@ -1030,6 +1055,10 @@ footer {
 
   h2 {
     font-size: 1.35rem;
+  }
+
+  .next-session {
+    overflow-wrap: anywhere;
   }
 
   .next-session,
