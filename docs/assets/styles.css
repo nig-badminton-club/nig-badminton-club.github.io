@@ -131,7 +131,8 @@ main {
   scroll-margin-top: 8px;
 }
 
-main:focus-visible {
+main:focus-visible,
+.table-wrap:focus-visible {
   outline: 3px solid var(--green);
   outline-offset: 4px;
 }
@@ -654,18 +655,20 @@ code {
   vertical-align: top;
 }
 
-.officer-table th {
+.officer-table thead th {
   background: var(--surface);
   color: var(--ink);
   font-size: 0.86rem;
 }
 
-.officer-table tr:last-child td {
+.officer-table tbody tr:last-child > * {
   border-bottom: 0;
 }
 
+.officer-table tbody th,
 .officer-table td {
   color: var(--muted);
+  font-weight: normal;
 }
 
 .trend-intro {

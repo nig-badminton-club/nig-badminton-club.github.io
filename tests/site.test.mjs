@@ -1114,18 +1114,23 @@ test("public HTML does not expose administrator account IDs", () => {
 test("rendered public pages can skip navigation and have no detectable structural accessibility violations", async () => {
   const data = structuredClone(baseData);
   data.generatedAt = new Date().toISOString();
+  const attendanceData = { ...data, sessions: [
+    { date: "2025-01-03", status: "cancelled" },
+    { date: "2025-01-10", status: "scheduled", attendingCount: 3, guestCount: 1 },
+  ] };
   const pages = [
     ["index.html", "assets/app.js"],
     ["attendance.html", "assets/attendance.js"],
-    ["about.html", "assets/app.js"],
+    ["attendance.html", "assets/attendance.js", ["cancelled-title", "records-title"], attendanceData],
+    ["about.html", "assets/app.js", ["officers-title"]],
     ["join.html", "assets/join.js"],
     ["admin.html", "assets/admin.js"],
     ["workflow.html", null],
     ["role-assignment.html", null],
     ["privacy.html", null],
   ];
-  for (const [htmlPath, scriptPath] of pages) {
-    const dom = await renderPage(htmlPath, scriptPath, data);
+  for (const [htmlPath, scriptPath, tableTitles = [], pageData = data] of pages) {
+    const dom = await renderPage(htmlPath, scriptPath, pageData);
     try {
       const { document } = dom.window;
       dom.window.eval(axe.source);
@@ -1144,6 +1149,17 @@ test("rendered public pages can skip navigation and have no detectable structura
       assert.equal(main.tabIndex, -1, htmlPath);
       main.focus();
       assert.equal(document.activeElement, main, htmlPath);
+
+      for (const title of tableTitles) {
+        const section = document.querySelector(`h2#${title}`).closest("section");
+        const wrap = section.querySelector(`.table-wrap[role="group"][aria-labelledby="${title}"]`);
+        assert.equal(wrap?.tabIndex, 0, title);
+        wrap.focus();
+        assert.equal(document.activeElement, wrap, title);
+        const table = wrap.querySelector("table");
+        for (const cell of table.tHead.rows[0].cells) assert.ok(cell.matches('th[scope="col"]'), title);
+        for (const row of table.tBodies[0].rows) assert.ok(row.cells[0].matches('th[scope="row"]'), title);
+      }
     } finally { close(dom); }
   }
 });

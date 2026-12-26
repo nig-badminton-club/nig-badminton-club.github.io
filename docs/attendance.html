@@ -14,7 +14,7 @@
     <title>Attendance Trends / 参加者数の推移 | NIG Badminton Club</title>
     <meta name="description" content="Year-over-year attendance trends for NIG Badminton Club. / 遺伝研バドミントン部の参加者数を年ごとに比較するページ。">
     <link rel="icon" href="favicon.svg?v=20261021-1" type="image/svg+xml">
-    <link rel="stylesheet" href="assets/styles.css?v=20261227-2">
+    <link rel="stylesheet" href="assets/styles.css?v=20261227-3">
     <script defer src="data/config.js"></script>
     <script defer src="assets/public-data.js?v=20261226-3"></script>
     <script defer src="assets/attendance.js?v=20261227-2"></script>
@@ -86,7 +86,7 @@
             <p class="muted">Recorded past cancellations and confirmed current or past weeks without a gym reservation are listed here. They are excluded from participant totals and the attendance TSV. / 記録された過去の中止日と、体育館の予約がないと確認できた今週・過去の週を表示します。参加人数の集計と参加者数TSVには含めません。</p>
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" role="group" aria-labelledby="cancelled-title" tabindex="0">
           <table class="attendance-table cancelled-table">
             <thead>
               <tr>
