@@ -14,7 +14,7 @@
     <title>Weekly Workflow / 運用フロー | NIG Badminton Club / 遺伝研バドミントン部</title>
     <meta name="description" content="The weekly attendance, role assignment, key pickup, practice, and return schedule for NIG Badminton Club. / 遺伝研バドミントン部の毎週の出欠確認、担当確定、鍵受け取り、練習、返却の流れ。">
     <link rel="icon" href="favicon.svg?v=20261021-1" type="image/svg+xml">
-    <link rel="stylesheet" href="assets/styles.css?v=20261226-1">
+    <link rel="stylesheet" href="assets/styles.css?v=20261226-2">
   </head>
   <body>
     <a class="skip-link" href="#main"><span lang="en">Skip to main content</span> / 本文へ移動</a>
@@ -35,65 +35,56 @@
     </header>
 
     <main id="main" tabindex="-1">
-      <section class="workflow-section" aria-labelledby="facility-reservation-title">
-        <div class="section-heading">
-          <div>
-            <p class="section-label">Facility Reservation / 体育館予約</p>
-            <h2 id="facility-reservation-title">Manual Booking and Automatic Publication / 手動予約と自動反映</h2>
-          </div>
-        </div>
-        <ol class="flow-diagram">
-          <li class="flow-step">
-            <span class="step-time">As needed / 必要時</span>
-            <h3>Reserve the gym manually / 体育館を手動で予約する</h3>
-            <p>A club administrator must reserve the gym through the Mishima Public Facility Reservation and Information System. The club automation does not make, change, or cancel municipal reservations. / 管理者が三島市公共施設予約・案内システムで体育館を予約します。部の自動処理が、市の予約を新規作成、変更、または取り消すことはありません。</p>
-          </li>
-          <li class="flow-step">
-            <span class="step-time">Once daily / 1日1回</span>
-            <h3>Check reservations automatically / 予約情報を自動確認する</h3>
-            <p>The automation checks the reservation information once a day. / 自動処理で予約情報を1日1回確認します。</p>
-          </li>
-          <li class="flow-step">
-            <span class="step-time">After validation / 検証後</span>
-            <h3>Publish the results on the website / 結果をウェブサイトへ反映する</h3>
-            <p>Validated reservation times and provisional or confirmed status are saved to the management spreadsheet and published on the practice schedule automatically. Municipal booking time remains separate from the club’s practice time. / 検証済みの予約時間と仮予約・本予約の状態を管理スプレッドシートへ保存し、練習予定へ自動で公開します。市の施設予約時間と部の練習時間は、別の情報として管理します。</p>
-          </li>
-        </ol>
-      </section>
-
       <section class="workflow-section" aria-labelledby="weekly-flow-title">
         <div class="section-heading">
           <div>
-            <p class="section-label">Weekly Flow / 毎週の流れ</p>
+            <p class="section-label">Weekly Flow (JST) / 毎週の流れ（日本時間）</p>
             <h2 id="weekly-flow-title">Attendance and Role Assignment / 出欠確認と担当確定</h2>
+            <nav class="heading-actions" aria-label="On this page / ページ内リンク">
+              <a class="text-link" href="#attendance-deadline"><span lang="en">Thu 17:00 deadline</span> / 木曜17:00締切</a>
+              <a class="text-link" href="#attendance-change-title"><span lang="en">Change attendance</span> / 出欠を変更</a>
+              <a class="text-link" href="#facility-reservation-title"><span lang="en">Gym booking</span> / 体育館予約</a>
+            </nav>
           </div>
         </div>
         <ol class="flow-diagram">
           <li class="flow-step">
             <span class="step-time">Mon around 09:00 / 月曜09:00ごろ</span>
             <h3>Attendance request / 出欠依頼</h3>
-            <p>The attendance form for that week's practice is emailed to the Google Group. If plans change, submit the same form again; the latest response from the signed-in account is used for attendance. If neither a gym reservation nor a practice is scheduled that week, a no-practice notice is emailed instead. No attendance response is needed that week. / その週の練習用の出欠フォームをGoogle Groupへメールで送ります。予定が変わった場合は同じフォームから再回答でき、ログイン中のアカウントによる最新の回答が出欠に反映されます。その週に体育館の予約も練習予定もない場合は、代わりに「今週の練習予定はありません」というメールを送ります。その週の出欠回答は不要です。</p>
-            <p>If an additional practice is scheduled in the same week, check the Google Group for its attendance, roles and key arrangements. The weekly form covers one regular practice. / 同じ週に追加練習がある場合、出欠・担当・鍵の受け渡しはGoogle Groupの案内をご確認ください。週次フォームの対象は通常練習1回です。</p>
+            <div class="step-details">
+              <p><span lang="en">The weekly Google Group email links to the form for one regular practice. If plans change, see <a class="text-link" href="#attendance-change-title">how to update your attendance</a>.</span> / Google Groupに通常練習1回分の出欠フォームがメールで届きます。予定が変わったら<a class="text-link" href="#attendance-change-title">出欠の変更方法</a>をご覧ください。</p>
+              <p><span lang="en">For extra practices that week, coordinate attendance, roles and key handoffs through the Google Group.</span> / 同じ週の追加練習では、出欠・担当・鍵の受け渡しをGoogle Groupで調整してください。</p>
+              <p><span lang="en">If neither a gym reservation nor a practice is scheduled, the group receives a no-practice email instead. No response is needed.</span> / 体育館の予約も練習予定もない週は、代わりに「今週の練習予定はありません」というメールが届きます。回答は不要です。</p>
+            </div>
           </li>
           <li class="flow-step">
             <span class="step-time">Thu around 09:00 / 木曜09:00ごろ</span>
             <h3>Reminder / リマインド</h3>
             <p>A reminder is emailed to the Google Group before the initial response deadline. / 初回回答締切前に、Google Groupへリマインドメールを送ります。</p>
           </li>
-          <li class="flow-step">
-            <span class="step-time">Thu 17:00 / 木曜17:00</span>
+          <li class="flow-step" id="attendance-deadline">
+            <span class="step-time">Thu 17:00 JST / 木曜17:00</span>
             <h3>Initial attendance deadline / 初回出欠締切</h3>
-            <p>Regular practice requires at least four club members to sign up before Thursday 17:00. Guests do not count toward this minimum. Each member’s last response before the deadline determines whether they count and which roles they can take. For a practice that proceeds, the form remains open for attendance changes until 30 minutes before practice. A response indicating attendance submitted after 17:00 is added to the attendance list but is not included in the cancellation decision or automatic role selection, and the respondent receives a reminder to reply before the deadline whenever possible. A member who changes their response to “Not attending” after 17:00 is removed from the candidate pool. / 通常練習は、木曜17:00より前に参加を表明した部員が4名以上の場合に開催します。ゲストはこの人数に含めません。開催判定と担当候補の選出には、各部員の締切前の最新回答を使います。開催する練習については、練習開始30分前まで出欠変更を受け付けます。17:00以降の新しい参加登録も参加者一覧には反映しますが、中止判定や自動担当選出の対象には含めません。回答者本人へ、次回以降はできるだけ締切前に回答していただくよう、ご案内メールを送ります。17:00以降に不参加へ変更した方は担当候補から外します。</p>
+            <div class="step-details">
+              <p><span lang="en">Regular practice requires <strong>at least four members</strong> to answer “Attend” <strong>before Thursday 17:00 JST</strong>. Guests do not count. We use your last reply before then for the member count and role preferences.</span> / 通常練習には、<strong>木曜17:00より前</strong>に「参加」と回答した<strong>部員が4名以上</strong>必要です。ゲストは含めません。人数と担当希望は、各部員の締切前の最新回答で確認します。</p>
+              <p><span lang="en">New signups <strong>at or after 17:00</strong> update attendance while the form is open. They do not count toward the four or qualify you for automatic roles.</span> / <strong>17:00以降</strong>（17:00ちょうどを含む）の新規参加は、フォーム受付中なら出欠に反映されますが、開催判定・自動担当選出の対象外です。</p>
+              <p><span lang="en">Changing to “Not attending” removes you from the candidate pool. If already assigned, you still need to <a class="text-link" href="#attendance-change-title">arrange a handoff</a>.</span> / 「不参加」に変更すると担当候補から外れます。担当確定後は、ご自身で<a class="text-link" href="#attendance-change-title">代役と引き継ぎを調整</a>してください。</p>
+            </div>
           </li>
           <li class="flow-step">
-            <span class="step-time">Thu from 17:05 / 木曜17:05以降</span>
-            <h3>Cancellation or role assignment / 中止判定と担当確定</h3>
-            <p>If fewer than four members signed up before the deadline, the system marks the regular practice as cancelled, closes the attendance form, removes the club calendar event, skips role and key-pickup automation, and emails the Google Group. Members who still want to practice can use the group to coordinate an informal practice and arrange the key, equipment, opening, and locking themselves. A late registration does not automatically restore a cancelled practice, and the system does not change or cancel the municipal facility reservation. If four or more members signed up before the deadline, the system selects the setup and return assignees and sends the usual group and individual emails. See <a class="text-link" href="role-assignment.html">How Roles Are Assigned</a> for details. / 締切前に参加を表明した部員が3名以下の場合、システムは通常練習を中止にし、出欠フォームを閉じ、部のカレンダー予定を削除して、担当割当と鍵受け取りの自動処理を行わず、Google Groupへメールします。それでも練習したい方は、グループで自主練習を相談し、鍵、道具、開錠・施錠を参加者同士で調整してください。締切後の参加登録で中止が自動解除されることはなく、市の施設予約もシステムから変更・取消ししません。参加を表明した部員が4名以上の場合は、準備担当と返却担当を選び、通常どおりグループメールと個別メールを送ります。詳しくは<a class="text-link" href="role-assignment.html">担当者の決まり方</a>をご覧ください。</p>
+            <span class="step-time">Thu from 17:05 JST / 木曜17:05以降</span>
+            <h3>Check the Google Group email / Google Groupのメールで開催・中止を確認</h3>
+            <div class="step-details">
+              <p><span lang="en">If four or more members signed up before the deadline, <strong>practice goes ahead</strong>. The group receives the <a class="text-link" href="role-assignment.html">setup and return assignments</a>. Each assignee also gets an individual email.</span> / 締切前に部員4名以上が参加を表明した場合は<strong>開催</strong>します。<a class="text-link" href="role-assignment.html">準備担当と返却担当</a>を決めてグループにお知らせし、担当者には個別にもメールします。</p>
+              <p><span lang="en">With fewer than four, <strong>regular practice is cancelled</strong>. The group receives a cancellation email and the form closes. Late signups cannot reinstate the session.</span> / 3名以下の場合は<strong>通常練習を中止</strong>し、グループに中止をメールで知らせてフォームを閉じます。締切後の参加登録で中止は解除されません。</p>
+              <p><span lang="en">Cancellation removes the club calendar event and skips automatic role assignment and key pickup coordination. The municipal reservation stays unchanged.</span> / 中止時は部のカレンダーから予定を削除し、担当割当と鍵受け取りの自動処理は行いません。市の施設予約は変更・取消ししません。</p>
+              <p><span lang="en">For informal practice, use the Google Group to arrange the key, equipment, opening and locking yourselves.</span> / 自主練習を希望する方は、Google Groupで鍵・道具・開錠・施錠を参加者同士で調整してください。</p>
+            </div>
           </li>
           <li class="flow-step">
             <span class="step-time">Fri 13:00-15:30 / 金曜13:00-15:30</span>
             <h3>Key pickup / 鍵受け取り</h3>
-            <p>The setup assignee collects the school key and records the pickup by 15:30 using the confirmation page linked in the individual email. The practice card on this website then changes from “Not yet confirmed” to “Confirmed”; no assignee identity or confirmation link is published. See <a class="text-link" href="role-assignment.html">How Roles Are Assigned</a> for full instructions. / 準備担当は学校の鍵を受け取り、個別メールに記載された確認ページから15:30までに受け取り完了を記録します。ボタンを押すと、このウェブサイトの練習カードが「未確認」から「受け取り済み」に変わります。担当者名や確認リンクは公開しません。詳しい手順は<a class="text-link" href="role-assignment.html">担当者の決まり方</a>をご覧ください。</p>
+            <p>The setup assignee collects the school key and records the pickup by 15:30 using the confirmation page linked in the individual email. The practice card may take time to change from “Not yet confirmed” to “Confirmed”. No assignee name or confirmation link is published. See <a class="text-link" href="role-assignment.html">How Roles Are Assigned</a> for full instructions. / 準備担当は学校の鍵を受け取り、個別メールに記載された確認ページから15:30までに受け取り完了を記録します。練習カードの表示が「未確認」から「受け取り済み」に変わるまで時間がかかることがあります。担当者名や確認リンクは公開しません。詳しい手順は<a class="text-link" href="role-assignment.html">担当者の決まり方</a>をご覧ください。</p>
           </li>
           <li class="flow-step">
             <span class="step-time">Fri from 15:30 / 金曜15:30以降</span>
@@ -101,9 +92,9 @@
             <p>If pickup has not been confirmed by 15:30, an alert is emailed to the Google Group. Anyone who can collect the key instead should first notify the group and then complete pickup by 16:30. / 15:30までに鍵受け取りの完了記録がない場合は、Google Groupへアラートメールを送ります。代わりに受け取りに行ける方は、まずグループへ周知し、16:30までに受け取りを完了してください。</p>
           </li>
           <li class="flow-step">
-            <span class="step-time">Fri 18:30 / 金曜18:30</span>
+            <span class="step-time">30 minutes before practice / 練習開始30分前</span>
             <h3>Attendance change cutoff / フォームでの出欠変更締切</h3>
-            <p>The attendance form closes 30 minutes before practice. After this point, email any attendance change directly to the Google Group. / 練習開始30分前に出欠フォームを閉じます。これ以降の変更はGoogle Groupへ直接メールしてください。</p>
+            <p><span lang="en">If practice goes ahead, the form closes 30 minutes before the start time on the <a class="text-link" href="index.html#schedule-title">practice schedule</a>. For example, a 19:00 start on Friday means an 18:30 cutoff. After that, email <a class="text-link" href="#attendance-change-title">attendance changes</a> directly to the Google Group.</span> / 開催する場合、出欠フォームは<a class="text-link" href="index.html#schedule-title">練習予定</a>にある練習開始時刻の30分前に閉じます。例えば金曜19:00開始なら、締切は同日18:30です。それ以降の<a class="text-link" href="#attendance-change-title">出欠変更</a>はGoogle Groupへ直接メールしてください。</p>
           </li>
           <li class="flow-step">
             <span class="step-time">Fri by 18:45 / 金曜18:45まで</span>
@@ -139,22 +130,54 @@
           <li class="flow-step">
             <span class="step-time">Open the form / フォームを開く</span>
             <h3>Open the same form / 同じフォームを開く</h3>
-            <p>Open the attendance form from the practice schedule on this website or from the attendance request email. Sign in with the same Google account you used for your previous response. / このウェブサイトの練習予定、または出欠依頼メールから出欠フォームを開き、前回の回答と同じGoogleアカウントでログインしてください。</p>
+            <p>Open the attendance form from the <a class="text-link" href="index.html#schedule-title">practice schedule</a> or from the attendance request email. Sign in with the same Google account you used for your previous response. / <a class="text-link" href="index.html#schedule-title">練習予定</a>または出欠依頼メールから出欠フォームを開き、前回の回答と同じGoogleアカウントでログインしてください。</p>
           </li>
           <li class="flow-step">
             <span class="step-time">Submit Again / 再回答する</span>
             <h3>Submit a new response / 変更後の内容で再回答する</h3>
-            <p>Enter your updated plans and submit the form again. The latest response from your signed-in account is used for attendance until 30 minutes before practice. Responses submitted after Thursday 17:00 still update attendance, but a new response indicating attendance is not considered for automatic role selection. / 変更後の予定を入力し、フォームをもう一度送信してください。練習開始30分前までは、ログイン中のアカウントによる最新の回答が出欠に反映されます。木曜17:00以降の回答も出欠には反映されますが、新たに参加へ変更した場合は自動担当選出の対象にはなりません。</p>
+            <div class="step-details">
+              <p><span lang="en">While the form is open, submit your updated plans. Your account’s latest response sets your attendance.</span> / フォーム受付中に変更後の予定を送信してください。同じアカウントの最新回答が出欠に反映されます。</p>
+              <p><span lang="en">If you sign up <a class="text-link" href="#attendance-deadline">at or after Thursday 17:00 JST</a>, you won’t qualify for automatic roles. You’ll receive an email asking you to reply before the deadline next time if possible.</span> / <a class="text-link" href="#attendance-deadline">木曜17:00以降</a>の新規参加は自動担当選出の対象外です。次回はできるだけ締切前に回答するよう、ご本人にメールでご案内します。</p>
+            </div>
           </li>
           <li class="flow-step">
             <span class="step-time">After cutoff / 締切後</span>
             <h3>Email the Google Group / Google Groupへ連絡する</h3>
-            <p>The form closes 30 minutes before practice. After it closes, email any attendance change directly to the Google Group. / 出欠フォームは練習開始30分前に閉じます。締切後の出欠変更はGoogle Groupへ直接メールしてください。</p>
+            <p><span lang="en">If practice goes ahead, the form closes 30 minutes before practice starts (Friday 18:30 for a Friday 19:00 start). Email later changes directly to the Google Group. Cancellation closes the form early.</span> / 開催する場合、出欠フォームは練習開始30分前（金曜19:00開始なら金曜18:30）に閉じます。それ以降の変更はGoogle Groupへ直接メールしてください。中止の場合は中止時点でフォームを閉じます。</p>
           </li>
           <li class="flow-step">
             <span class="step-time">If assigned / 担当者になった場合</span>
             <h3>Arrange a replacement / 代役を調整する</h3>
-            <p>After roles are announced, changing your response to “Not attending” before the form closes triggers a Google Group notice. After the cutoff, email the group directly. In either case, no replacement is assigned automatically: contact the group yourself, find someone who can take over, and confirm the handoff. / 担当確定後、フォームの締切前に不参加へ変更するとGoogle Groupへ自動通知されます。締切後はグループへ直接メールしてください。どちらの場合も代役は自動で決まりません。担当者本人がグループで代役を募集し、引き継ぎを確定してください。</p>
+            <div class="step-details">
+              <p><span lang="en">After roles are announced, changing to “Not attending” on the form automatically notifies the Google Group. Once the form closes, email the group directly.</span> / 担当発表後にフォームで「不参加」に変更するとGoogle Groupへ自動通知されます。フォームが閉じた後はグループへ直接メールしてください。</p>
+              <p><span lang="en">In either case, no replacement is assigned automatically. Ask the group for a replacement yourself and confirm the handoff.</span> / どちらの場合も代役は自動で決まりません。担当者本人がグループで代役を募集し、引き継ぎを確定してください。</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="workflow-section" aria-labelledby="facility-reservation-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-label">Facility Reservation / 体育館予約</p>
+            <h2 id="facility-reservation-title">Manual Booking and Automatic Publication / 手動予約と自動反映</h2>
+          </div>
+        </div>
+        <ol class="flow-diagram">
+          <li class="flow-step">
+            <span class="step-time">As needed / 必要時</span>
+            <h3>Reserve the gym manually / 体育館を手動で予約する</h3>
+            <p>A club administrator must reserve the gym through the Mishima Public Facility Reservation and Information System. The club automation does not make, change, or cancel municipal reservations. / 管理者が三島市公共施設予約・案内システムで体育館を予約します。部の自動処理が、市の予約を新規作成、変更、または取り消すことはありません。</p>
+          </li>
+          <li class="flow-step">
+            <span class="step-time">Once daily / 1日1回</span>
+            <h3>Check reservations automatically / 予約情報を自動確認する</h3>
+            <p>The automation checks the reservation information once a day. / 自動処理で予約情報を1日1回確認します。</p>
+          </li>
+          <li class="flow-step">
+            <span class="step-time">After validation / 検証後</span>
+            <h3>Publish the results on the website / 結果をウェブサイトへ反映する</h3>
+            <p>Validated reservation times and provisional or confirmed status are saved to the management spreadsheet and published on the practice schedule automatically. Municipal booking time remains separate from the club’s practice time. / 検証済みの予約時間と仮予約・本予約の状態を管理スプレッドシートへ保存し、練習予定へ自動で公開します。市の施設予約時間と部の練習時間は、別の情報として管理します。</p>
           </li>
         </ol>
       </section>

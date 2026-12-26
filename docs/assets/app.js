@@ -182,7 +182,7 @@
       return "The attendance change window in the form has closed. Please email any later changes to the Google Group. / フォームでの出欠変更受付は終了しました。以降の変更はGoogle Groupへメールしてください。";
     }
     if (session.responseStatus === "changes-open") {
-      return "You can still update your attendance through the same form until 30 minutes before practice. A response indicating attendance that is submitted after Thursday 17:00 is added to the attendance list but is not included in automatic role selection. The respondent receives a reminder to reply before the deadline whenever possible. / 練習開始30分前までは同じフォームから出欠を変更できます。木曜17:00以降の新しい参加登録も出欠には反映しますが、自動担当選出の対象には含めません。回答者本人へ、次回以降はできるだけ締切前に回答していただくよう、ご案内メールを送ります。";
+      return "If practice goes ahead, you can update attendance through the same form until 30 minutes before practice. New signups at or after Thursday 17:00 JST update attendance while the form is open but are not included in automatic role selection. Those members receive an email reminder to reply before the deadline whenever possible. / 開催する場合、練習開始30分前まで同じフォームから出欠を変更できます。木曜17:00以降の新しい参加登録も受付中は出欠に反映しますが、自動担当選出の対象には含めません。回答者本人へ、次回以降はできるだけ締切前に回答していただくよう、ご案内メールを送ります。";
     }
     return "Attendance status is unavailable. Please check the Google Group for updates. / 出欠の受付状況を確認できません。最新の情報はGoogle Groupで確認してください。";
   }
