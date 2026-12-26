@@ -296,14 +296,15 @@
       item.points.forEach((point) => {
         const x = layout.x(point.xValue);
         const y = layout.y(point.total);
+        const radius = item.year === series[series.length - 1].year ? 5 : 4;
         context.beginPath();
-        context.arc(x, y, item.year === series[series.length - 1].year ? 5 : 4, 0, Math.PI * 2);
+        context.arc(x, y, radius, 0, Math.PI * 2);
         context.fillStyle = item.color;
         context.fill();
         context.strokeStyle = "#fffdf8";
         context.lineWidth = 2;
         context.stroke();
-        hitPoints.push({ x, y, point });
+        hitPoints.push({ x, y, point, radius });
       });
     });
 
@@ -357,6 +358,26 @@
     if (tooltip) tooltip.hidden = true;
   }
 
+  function attendanceTooltip(nearest) {
+    // Compare the drawn circles, independently of the larger pointer target.
+    const distance = hit => Math.hypot(hit.x - nearest.x, hit.y - nearest.y);
+    const dots = chartState.hitPoints.filter(hit => !hit.point.cancelled && distance(hit) < nearest.radius + hit.radius);
+    if (dots.length === 1) {
+      const { point } = nearest;
+      return `<strong>${escapeHtml(formatDate(point.date))}</strong><span>Total / 合計: ${escapeHtml(point.total)}</span><span>Attending / 参加回答者: ${escapeHtml(point.attending)} · Guests / ゲスト: ${escapeHtml(point.guests)}</span>`;
+    }
+
+    // Keep the closest dates visible on small screens, newest first for ties.
+    dots.sort((a, b) => distance(a) - distance(b) || b.point.date.localeCompare(a.point.date));
+    const visible = dots.slice(0, 4);
+    const more = dots.length - visible.length;
+    return `<strong>Attending + Guests = Total<br>参加回答者 + ゲスト = 合計</strong>`
+      + visible.map(({ point }) =>
+        `<span>${escapeHtml(formatDate(point.date))}&emsp;${point.attending} + ${point.guests} = ${point.total}</span>`
+      ).join("")
+      + (more ? `<span>${more} more in Recorded practices<br>ほか${more}件は集計済みの練習一覧へ</span>` : "");
+  }
+
   function showNearestPoint(event) {
     if (!chartState) return;
     const tooltip = document.getElementById("attendance-tooltip");
@@ -368,7 +389,11 @@
     let distanceSquared = Infinity;
     for (const candidate of chartState.hitPoints) {
       const distance = (candidate.x - x) ** 2 + (candidate.y - y) ** 2;
-      if (distance < distanceSquared) { nearest = candidate; distanceSquared = distance; }
+      // For tied dots, use the radius of the one drawn on top.
+      if (distance < distanceSquared || (distance === distanceSquared && !candidate.point.cancelled)) {
+        nearest = candidate;
+        distanceSquared = distance;
+      }
     }
     if (!nearest || distanceSquared > 22 ** 2) {
       hideTooltip();
@@ -385,12 +410,19 @@
         const date = point.noPractice ? `${formatDate(point.date)}–${formatDate(point.weekEnd)}` : formatDate(point.date);
         return `<strong>${escapeHtml(date)} · ${point.noPractice ? "No practice / 練習なし" : "Cancelled / 休み・中止"}</strong><span>${escapeHtml(cancellationReason(point))}</span>`;
       }).join("")
-      : `<strong>${escapeHtml(formatDate(nearest.point.date))}</strong><span>Total / 合計: ${escapeHtml(nearest.point.total)}</span><span>Attending / 参加回答者: ${escapeHtml(nearest.point.attending)} · Guests / ゲスト: ${escapeHtml(nearest.point.guests)}</span>`;
+      : attendanceTooltip(nearest);
+    // Measure at the compact width, even when the previous detail was expanded.
+    tooltip.classList.remove("is-expanded");
     tooltip.hidden = false;
+    const height = tooltip.offsetHeight;
+    if (height > chartState.layout.height) {
+      tooltip.classList.add("is-expanded");
+      return;
+    }
     const halfWidth = tooltip.offsetWidth / 2;
     tooltip.style.left = `${Math.min(Math.max(nearest.x, halfWidth), chartState.layout.width - halfWidth)}px`;
-    const above = nearest.y - 12 - tooltip.offsetHeight;
-    const below = Math.min(nearest.y + 12, chartState.layout.height - tooltip.offsetHeight);
+    const above = nearest.y - 12 - height;
+    const below = Math.min(nearest.y + 12, chartState.layout.height - height);
     tooltip.style.top = `${Math.max(0, above >= 0 ? above : below)}px`;
   }
 
@@ -431,19 +463,36 @@
     renderUpdateInfo(data);
     const canvas = document.getElementById("attendance-chart");
     if (canvas) {
-      canvas.addEventListener("pointermove", queueNearestPoint);
-      canvas.addEventListener("pointerdown", event => {
+      const wrap = canvas.parentElement;
+      // A swipe may start on the chart before the expanded detail comes into view.
+      const deferTouch = event => event.pointerType === "touch" && wrap.querySelector(".is-expanded:not([hidden])");
+      function selectPoint(event) {
+        if (event.target !== canvas) {
+          if (!wrap.contains(event.target)) hideTooltip();
+          return;
+        }
         window.cancelAnimationFrame(tooltipFrame);
         tooltipFrame = 0;
         pointerPosition = null;
         showNearestPoint(event);
+      }
+      document.addEventListener("pointerdown", event => {
+        if (!deferTouch(event)) selectPoint(event);
+      }, true);
+      document.addEventListener("click", event => {
+        if (deferTouch(event)) selectPoint(event);
       });
-      canvas.addEventListener("pointerleave", (event) => {
-        if (event.pointerType !== "touch") hideTooltip();
+      canvas.addEventListener("pointermove", event => {
+        if (!deferTouch(event)) queueNearestPoint(event);
       });
-      canvas.addEventListener("pointercancel", hideTooltip);
-      document.addEventListener("pointerdown", (event) => {
-        if (event.target !== canvas) hideTooltip();
+      wrap.addEventListener("pointerleave", (event) => {
+        if (event.pointerType !== "touch" && !wrap.contains(event.relatedTarget)) hideTooltip();
+      }, true);
+      canvas.addEventListener("pointercancel", event => {
+        if (!deferTouch(event)) hideTooltip();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") hideTooltip();
       });
     }
     let resizeFrame = 0;

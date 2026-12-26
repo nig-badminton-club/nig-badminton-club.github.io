@@ -750,7 +750,7 @@ code {
 .attendance-tooltip {
   position: absolute;
   z-index: 2;
-  width: 216px;
+  width: min(216px, 100%);
   padding: 10px 12px;
   transform: translateX(-50%);
   border: 1px solid #c8d1dd;
@@ -761,6 +761,13 @@ code {
   font-size: 0.8rem;
   pointer-events: none;
   overflow-wrap: anywhere;
+}
+
+.attendance-tooltip.is-expanded {
+  position: static;
+  width: auto;
+  transform: none;
+  pointer-events: auto;
 }
 
 .attendance-tooltip strong,

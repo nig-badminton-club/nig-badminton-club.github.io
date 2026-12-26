@@ -62,7 +62,9 @@ fall back only on transport failure. Successful malformed responses still fail
 validation. About skips schedule filtering/sorting and practice-date formatter
 creation; its photograph reserves its dimensions and loads lazily. Chart hover
 work runs at most once per animation frame, uses the latest pointer position and
-keeps tooltip DOM when the selected point is unchanged. Taps remain immediate.
+keeps tooltip DOM when the selected point is unchanged. Details taller than the
+canvas appear between it and the caption. Taps select immediately unless these
+details are open, when selection waits for a click so a swipe can scroll the page.
 Rendering tests cover these paths, cancellation text, TSV output and unsafe links.
 These changes have no payload, participant-rule or endpoint configuration change.
 
@@ -150,6 +152,12 @@ excluded; a null/missing attendance count is unavailable, not zero. Missing or
 non-numeric `guestCount` is rendered as zero; negative numeric counts are
 clamped to zero by the consumer. This is display behavior, not a substitute for
 validating source data.
+
+Hovering or tapping a dot compares the practices whose circles overlap that
+dot, without shifting their dates or totals. The tooltip shows up to four
+breakdowns, closest first and newest first for ties, and points to Recorded
+practices for the rest. Escape dismisses the tooltip even before a queued
+hover renders.
 
 Optional `noPracticeWeeks` records use only `weekStart` (Monday), `weekEnd`
 (Sunday), and `reason: "no-reservation"`. The operations publisher records these

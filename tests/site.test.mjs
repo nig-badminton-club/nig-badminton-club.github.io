@@ -508,6 +508,88 @@ test("attendance trends combine attending members and guests across yearly serie
   assert.match(tsv, /2026-07-17\t10\t3\t13/);
 });
 
+function recordAttendanceDots(window, width, dots) {
+  window.CanvasRenderingContext2D = function () {};
+  const canvas = window.document.getElementById("attendance-chart");
+  Object.defineProperty(canvas.parentElement, "clientWidth", { value: width, writable: true });
+  canvas.getContext = () => new Proxy({
+    clearRect: () => { dots.length = 0; },
+    arc: (x, y) => dots.push({ clientX: x, clientY: y }),
+  }, { get: (target, key) => target[key] || (() => {}) });
+}
+
+test("hover and tap compare overlapping attendance dots without grouping distinct marks", async () => {
+  const sessions = [
+    { date: "2023-01-01", status: "cancelled", publicNote: "Closed" },
+    { date: "2024-01-01", attendingCount: 8, guestCount: 2 },
+    { date: "2025-01-01", attendingCount: 7, guestCount: 3 },
+    { date: "2025-01-07", attendingCount: 10, guestCount: 0 },
+  ];
+  // At 660px the January 7 dot overlaps only the larger, topmost January 1 dot.
+  for (const width of [900, 660, 264]) {
+    const dots = [];
+    const { window } = await renderPage("attendance.html", "assets/attendance.js", { ...baseData, sessions },
+      window => recordAttendanceDots(window, width, dots));
+    const canvas = window.document.getElementById("attendance-chart");
+    const tooltip = window.document.getElementById("attendance-tooltip");
+    assert.equal(dots.length, 3);
+    assert.deepEqual(dots[0], dots[1]);
+    assert.ok(dots[2].clientX > dots[1].clientX && dots[2].clientX - dots[1].clientX < 22);
+    for (const type of ["pointermove", "pointerdown"]) {
+      canvas.dispatchEvent(new window.MouseEvent(type, dots[1]));
+      if (type === "pointermove") await new Promise(resolve => window.requestAnimationFrame(resolve));
+      assert.equal(tooltip.hidden, false);
+      assert.match(tooltip.textContent, /Attending.*Guests.*Total.*参加回答者.*ゲスト.*合計/s);
+      assert.match(tooltip.textContent, /2025\/1\/1\s+7 \+ 3 = 10/);
+      assert.match(tooltip.textContent, /2024\/1\/1\s+8 \+ 2 = 10/);
+      assert.doesNotMatch(tooltip.textContent, /2023|Closed/);
+      assert.equal(tooltip.textContent.includes("2025/1/7"), width !== 900);
+      window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+      assert.equal(tooltip.hidden, true);
+    }
+    canvas.dispatchEvent(new window.MouseEvent("pointermove", dots[0]));
+    window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+    await new Promise(resolve => window.requestAnimationFrame(resolve));
+    assert.equal(tooltip.hidden, true, "Escape cancels a queued hover");
+    if (width === 900) {
+      canvas.dispatchEvent(new window.MouseEvent("pointerdown", dots[2]));
+      assert.match(tooltip.textContent, /2025\/1\/7.*Total \/ 合計: 10.*Attending \/ 参加回答者: 10.*Guests \/ ゲスト: 0/);
+      assert.doesNotMatch(tooltip.textContent, /202[45]\/1\/1/);
+    }
+  }
+});
+
+test("a crowded attendance tooltip keeps the selected date and points to the full records", async () => {
+  const sessions = [
+    { date: "2010-12-25", attendingCount: 49, guestCount: 0 },
+    ...Array.from({ length: 11 }, (_, i) => ({ date: `${2011 + i}-12-31`, attendingCount: 47, guestCount: 3 })),
+  ];
+  const dots = [];
+  const { window } = await renderPage("attendance.html", "assets/attendance.js", { ...baseData, sessions },
+    window => recordAttendanceDots(window, 264, dots));
+  const { document } = window;
+  const canvas = document.getElementById("attendance-chart");
+  const tooltip = document.getElementById("attendance-tooltip");
+  Object.defineProperty(tooltip, "offsetHeight", { value: 728 });
+  canvas.dispatchEvent(new window.MouseEvent("pointerdown", dots[0]));
+  assert.ok(tooltip.classList.contains("is-expanded"));
+  assert.match(tooltip.textContent, /2010\/12\/25\s+49 \+ 0 = 49/);
+  assert.match(tooltip.textContent, /2021\/12\/31\s+47 \+ 3 = 50/);
+  assert.equal(tooltip.textContent.match(/\d{4}\/12\/\d+/g).length, 4);
+  assert.match(tooltip.textContent, /8 more.*Recorded practices.*ほか8件.*集計済みの練習/s);
+  assert.equal(document.querySelectorAll("#attendance-records-body tr").length, sessions.length);
+  canvas.dispatchEvent(new window.MouseEvent("pointerleave", { relatedTarget: tooltip }));
+  const touch = type => new window.PointerEvent(type, { pointerType: "touch", bubbles: true });
+  for (const type of ["pointerdown", "pointermove", "pointercancel"]) canvas.dispatchEvent(touch(type));
+  await new Promise(resolve => window.requestAnimationFrame(resolve));
+  assert.equal(tooltip.hidden, false, "Scrolling from the chart keeps expanded details open");
+  document.body.dispatchEvent(touch("click"));
+  assert.equal(tooltip.hidden, true);
+  canvas.dispatchEvent(new window.MouseEvent("pointerdown", dots[0]));
+  canvas.parentElement.dispatchEvent(new window.MouseEvent("pointerleave"));
+  assert.equal(tooltip.hidden, true);
+});
+
 test("attendance catches up on return at Tokyo New Year and redraws the chart and TSV at the next midnight", async () => {
   const sessions = [
     { date: "2026-12-25", attendingCount: null },
@@ -518,13 +600,7 @@ test("attendance catches up on return at Tokyo New Year and redraws the chart an
   const dots = [];
   const dom = await renderPage("attendance.html", "assets/attendance.js", { ...baseData, sessions }, window => {
     advance = controlClock(window, "2026-12-31T14:59:59Z");
-    window.CanvasRenderingContext2D = function () {};
-    const canvas = window.document.getElementById("attendance-chart");
-    Object.defineProperty(canvas.parentElement, "clientWidth", { value: 900, writable: true });
-    canvas.getContext = () => new Proxy({
-      clearRect: () => { dots.length = 0; },
-      arc: (x, y) => dots.push({ clientX: x, clientY: y }),
-    }, { get: (target, key) => target[key] || (() => {}) });
+    recordAttendanceDots(window, 900, dots);
   });
   const document = dom.window.document;
   const download = document.getElementById("attendance-download");
@@ -679,6 +755,7 @@ test("cancellation marks show reasons on hover and tap without entering attendan
     const canvas = document.getElementById("attendance-chart");
     const tooltip = document.getElementById("attendance-tooltip");
     assert.equal(canvas.style.width, `${width}px`);
+    Object.defineProperty(tooltip, "offsetHeight", { value: 800, writable: true });
     let tooltipUpdates = 0;
     const observer = new dom.window.MutationObserver(records => { tooltipUpdates += records.filter(row => row.type === "childList").length; });
     observer.observe(tooltip, { childList: true });
@@ -701,7 +778,10 @@ test("cancellation marks show reasons on hover and tap without entering attendan
     }
     assert.equal(tooltipUpdates, 1, "Repeated hover/tap on the same point keeps the DOM");
     observer.disconnect();
+    assert.ok(tooltip.classList.contains("is-expanded"));
+    tooltip.offsetHeight = 90;
     canvas.dispatchEvent(new dom.window.MouseEvent("pointerdown", { clientX: marks[1].x, clientY: marks[1].y }));
+    assert.ok(!tooltip.classList.contains("is-expanded"));
     assert.match(tooltip.textContent, /理由未記録/);
     const touchLeave = new dom.window.Event("pointerleave");
     Object.defineProperty(touchLeave, "pointerType", { value: "touch" });
