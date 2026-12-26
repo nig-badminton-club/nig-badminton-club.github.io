@@ -861,6 +861,33 @@ test("membership form opens as a separate signed-in Google flow", async () => {
   assert.match(dom.window.document.getElementById("membership-status").textContent, /Google sign-in is required/);
 });
 
+test("both languages show two renewal steps, the same deadline in Japan time and the public rejoin link", () => {
+  const page = JSDOM.fragment(read("join.html"));
+  const renewal = page.querySelector("#annual-renewal-title").closest("section");
+  const list = renewal.querySelector("ol");
+  assert.ok(list);
+  assert.equal(list.children.length, 2);
+  assert.equal(list.querySelector("a"), null);
+  const [choice, verification] = list.children;
+
+  function checkText(root, selector, ...patterns) {
+    const text = Array.from(root.querySelectorAll(selector), node => node.textContent).join(" ").replace(/\s+/g, " ");
+    for (const pattern of patterns) assert.match(text, pattern);
+  }
+
+  checkText(renewal, "strong:lang(en)", /\b(both|twice|two|2)\b/i, /March 19\b.*23:59:59.*(Japan time|JST)/i);
+  checkText(renewal, "strong:lang(ja)", /[2２二]回/, /3月19日.*23:59:59.*日本時間/);
+  checkText(choice, '[lang="en"]', /March 1\b/i, /registered email/i, /Continue.*Do not continue/i, /submit/i);
+  checkText(choice, '[lang="ja"]', /3月1日/, /登録.*アドレス/, /継続する.*継続しない/, /送信/);
+  checkText(verification, '[lang="en"]', /verification email/i, /link/i, /pre-?filled/i, /submit/i);
+  checkText(verification, '[lang="ja"]', /本人確認メール/, /リンク/, /自動入力/, /送信/);
+
+  for (const lang of ["en", "ja"]) {
+    const links = renewal.querySelectorAll(`a:lang(${lang})`);
+    assert.deepEqual(Array.from(links, link => link.getAttribute("href")), ["#join-request-title"]);
+  }
+});
+
 test("admin and membership links reject unsafe URLs and remain unavailable without a valid destination", async () => {
   for (const url of ["javascript:alert(1)", "data:text/html,<script>alert(1)</script>", ""]) {
     const admin = await renderPage("admin.html", "assets/admin.js", baseData, window => {
