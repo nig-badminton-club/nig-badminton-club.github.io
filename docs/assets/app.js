@@ -1,5 +1,5 @@
 (function () {
-  const { loadData, validateData, safeHref, escapeHtml, getTodayKey, isCancelled, formatDateTime, renderUpdateInfo } = window.NigBadmintonPublic;
+  const { loadData, validateData, safeHref, escapeHtml, watchTokyoDay, isCancelled, formatDateTime, renderUpdateInfo } = window.NigBadmintonPublic;
   let practiceDateFormatter;
 
   function formatDate(dateString) {
@@ -11,12 +11,12 @@
     return practiceDateFormatter.format(date);
   }
 
-  function findNextSession(sessions) {
-    const now = Date.now();
+  function findNextSession(sessions, { now, checkAt }) {
     return sessions.find((session) => {
       if (isCancelled(session)) return false;
       const end = /^\d{2}:\d{2}-(\d{2}:\d{2})$/.exec(String(session.time || ""));
       const endedAt = end ? new Date(`${session.date}T${end[1]}:00+09:00`).getTime() : NaN;
+      checkAt(endedAt);
       return !Number.isFinite(endedAt) || endedAt > now;
     }) || null;
   }
@@ -32,15 +32,14 @@
       ? safeHref(session.formUrl) : "";
   }
 
-  function upcomingSessions(sessions) {
-    const todayKey = getTodayKey();
-    const now = Date.now();
+  function upcomingSessions(sessions, { today, now, checkAt }) {
     return sessions
-      .filter((session) => session.date >= todayKey && validDate(session.date))
+      .filter((session) => session.date >= today && validDate(session.date))
       .map(session => {
-        if (session.date !== todayKey || !["open", "changes-open"].includes(session.responseStatus)) return session;
+        if (session.date !== today || !["open", "changes-open"].includes(session.responseStatus)) return session;
         const start = String(session.time || "").split("-")[0];
         const cutoff = Date.parse(`${session.date}T${start}:00+09:00`) - 30 * 60 * 1000;
+        checkAt(cutoff);
         return now >= cutoff ? { ...session, responseStatus: "closed" } : session;
       })
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -111,6 +110,7 @@
         form.textContent = "Open the Google Group / Google Groupの案内を開く";
         return;
       }
+      form.dataset.analyticsEvent = "attendance_form_click";
       form.textContent = session.responseStatus === "changes-open"
         ? "Update Attendance / 出欠を変更"
         : "Attendance Form / 出欠フォーム";
@@ -335,10 +335,12 @@
       renderMemberStats(data.memberStats || {});
       renderPolicy(data.policy || {});
       if (document.getElementById("session-list") || document.getElementById("next-session-title")) {
-        const sessions = upcomingSessions(data.sessions);
-        const nextSession = findNextSession(sessions);
-        renderNextSession(nextSession, data.groupUrl);
-        renderSessions(sessions, nextSession);
+        watchTokyoDay(clock => {
+          const sessions = upcomingSessions(data.sessions, clock);
+          const nextSession = findNextSession(sessions, clock);
+          renderNextSession(nextSession, data.groupUrl);
+          renderSessions(sessions, nextSession);
+        });
       }
     })
     .catch((error) => {

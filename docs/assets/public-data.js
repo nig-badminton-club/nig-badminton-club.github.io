@@ -1,5 +1,6 @@
 (function () {
-  const publicDataFreshHours = 7 * 24;
+  // Allow 15 minutes for the weekly refresh to reach the site.
+  const publicDataFreshMs = (7 * 24 * 60 + 15) * 60 * 1000;
   let requestId = 0;
 
   function loadJsonp(url) {
@@ -62,16 +63,48 @@
     }[character]));
   }
 
-  function getTodayKey() {
-    const today = new Date();
+  function getTodayKey(now = Date.now()) {
     const parts = new Intl.DateTimeFormat("en-US", {
       timeZone: "Asia/Tokyo",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).formatToParts(today);
+    }).formatToParts(now);
     const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
     return `${values.year}-${values.month}-${values.day}`;
+  }
+
+  // Wake at the earliest boundary that can change this view. A suspended
+  // tab may miss several boundaries, so always render from the current time.
+  function watchTime(render) {
+    let timer, next;
+    function update() {
+      const now = Date.now();
+      next = Infinity;
+      render(now, time => {
+        if (time > now && time < next) next = time;
+      });
+      if (next < Infinity) {
+        timer = window.setTimeout(update, Math.min(0x7fffffff, Math.max(0, next - Date.now())));
+      }
+    }
+    function resume() {
+      if (Date.now() < next) return;
+      window.clearTimeout(timer);
+      update();
+    }
+    update();
+    if (next === Infinity) return;
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
+  }
+
+  function watchTokyoDay(render) {
+    watchTime((now, checkAt) => {
+      const today = getTodayKey(now);
+      checkAt(Date.parse(`${today}T24:00:00+09:00`));
+      render({ today, now, checkAt });
+    });
   }
 
   function isCancelled(session) {
@@ -102,18 +135,17 @@
     return `${parts.en} / ${parts.ja}`;
   }
 
-  function renderDataHealth(data) {
+  function renderDataHealth(data, now, checkAt) {
     const banner = document.getElementById("data-health");
     if (!banner) return;
-    const generatedAt = new Date(data.generatedAt || "");
-    const ageHours = (Date.now() - generatedAt.getTime()) / (60 * 60 * 1000);
-    // The backend refreshes unchanged public data every week. Allow one
-    // trigger interval plus deployment propagation before warning visitors.
-    if (Number.isFinite(ageHours) && ageHours >= 0 && ageHours <= publicDataFreshHours + 0.25) {
+    const generatedAt = new Date(data.generatedAt || "").getTime();
+    if (now >= generatedAt && now <= generatedAt + publicDataFreshMs) {
+      checkAt(generatedAt + publicDataFreshMs + 1);
       banner.hidden = true;
       banner.textContent = "";
       return;
     }
+    checkAt(generatedAt);
     banner.hidden = false;
     const english = document.createElement("span");
     const japanese = document.createElement("span");
@@ -137,8 +169,8 @@
         ? `Website data updated / サイトデータ更新: ${formatDateTime(data.generatedAt)}`
         : "";
     }
-    renderDataHealth(data);
+    watchTime((now, checkAt) => renderDataHealth(data, now, checkAt));
   }
 
-  window.NigBadmintonPublic = { loadData, validateData, safeHref, escapeHtml, getTodayKey, isCancelled, formatDateTime, renderUpdateInfo };
+  window.NigBadmintonPublic = { loadData, validateData, safeHref, escapeHtml, getTodayKey, watchTokyoDay, isCancelled, formatDateTime, renderUpdateInfo };
 })();

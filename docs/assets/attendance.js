@@ -1,5 +1,5 @@
 (function () {
-  const { loadData, validateData, escapeHtml, getTodayKey, isCancelled, renderUpdateInfo } = window.NigBadmintonPublic;
+  const { loadData, validateData, escapeHtml, watchTokyoDay, isCancelled, renderUpdateInfo } = window.NigBadmintonPublic;
   const monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   let chartState = null;
   let tooltipFrame = 0;
@@ -67,8 +67,7 @@
     }).filter(Boolean);
   }
 
-  function collectSeries(sessions, noPracticeWeeks) {
-    const todayKey = getTodayKey();
+  function collectSeries(sessions, noPracticeWeeks, todayKey) {
     const points = [];
     const cancellations = [];
     for (const session of sessions) {
@@ -331,7 +330,7 @@
     context.textAlign = "center";
     context.fillText("People / 人", 0, 0);
     context.restore();
-    chartState = { canvas, hitPoints, layout, ratio };
+    chartState = { canvas, hitPoints, layout, ratio, series, maxTotal };
   }
 
   function hideTooltip() {
@@ -391,10 +390,8 @@
     });
   }
 
-  function render(data) {
-    validateData(data);
-    const { points, cancellations, series } = collectSeries(data.sessions, data.noPracticeWeeks === undefined ? [] : data.noPracticeWeeks);
-    renderUpdateInfo(data);
+  function renderHistory({ sessions, noPracticeWeeks = [] }, today) {
+    const { points, cancellations, series } = collectSeries(sessions, noPracticeWeeks, today);
     renderSummary(points, series);
     renderLegend(series);
     renderTable(points);
@@ -405,10 +402,18 @@
     const figure = document.getElementById("attendance-figure");
     if (empty) empty.hidden = points.length > 0;
     if (figure) figure.hidden = series.length === 0;
+    // A new day can change the series even when the canvas size is unchanged.
+    chartState = null;
     if (!series.length) return;
 
     const maxTotal = points.reduce((max, point) => Math.max(max, point.total), 0);
     drawChart(series, maxTotal);
+  }
+
+  function render(data) {
+    validateData(data);
+    watchTokyoDay(({ today }) => renderHistory(data, today));
+    renderUpdateInfo(data);
     const canvas = document.getElementById("attendance-chart");
     if (canvas) {
       canvas.addEventListener("pointermove", queueNearestPoint);
@@ -429,7 +434,9 @@
     let resizeFrame = 0;
     window.addEventListener("resize", () => {
       window.cancelAnimationFrame(resizeFrame);
-      resizeFrame = window.requestAnimationFrame(() => drawChart(series, maxTotal));
+      resizeFrame = window.requestAnimationFrame(() => {
+        if (chartState) drawChart(chartState.series, chartState.maxTotal);
+      });
     });
   }
 

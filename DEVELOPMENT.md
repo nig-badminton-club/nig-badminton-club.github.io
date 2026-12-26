@@ -107,6 +107,14 @@ regenerate. Use the HTTP preview rather than opening HTML via `file:`.
 The schedule, attendance and membership pages use the same loading order and
 reject unsuccessful HTTP responses before rendering their JSON bodies.
 
+Open pages use the loaded snapshot until reloaded. The schedule closes links
+for open forms 30 minutes before practice, advances Next Practice at the end,
+and keeps today's cards until midnight in Tokyo. Both the schedule and attendance
+history roll over at Tokyo midnight and catch up when a suspended tab returns.
+The freshness warning appears once the snapshot is older than seven days plus
+15 minutes. To check rollover with a viewer still on the previous calendar day,
+run `TZ=America/Los_Angeles node --test tests/site.test.mjs`.
+
 `attendance.html` derives its chart and download from `sessions`: valid
 `YYYY-MM-DD` dates strictly before today in Asia/Tokyo, non-`cancelled` status,
 and finite numeric `attendingCount` are required. Today and future dates are

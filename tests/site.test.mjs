@@ -20,6 +20,36 @@ function close(dom) {
   openWindows.delete(dom.window);
 }
 
+function setTime(window, timestamp) {
+  const instant = Date.parse(timestamp);
+  window.Date = class extends Date {
+    constructor(...args) { super(...(args.length ? args : [instant])); }
+    static now() { return instant; }
+  };
+}
+
+function controlClock(window, start) {
+  setTime(window, start);
+  const timers = new Map();
+  let id = 0;
+  window.setTimeout = (callback, delay) => {
+    timers.set(++id, { callback, at: window.Date.now() + delay });
+    return id;
+  };
+  window.clearTimeout = key => timers.delete(key);
+  return (timestamp, resumeEvent) => {
+    setTime(window, timestamp);
+    if (resumeEvent) {
+      const target = resumeEvent === "pageshow" ? window : window.document;
+      target.dispatchEvent(new window.Event(resumeEvent));
+      return;
+    }
+    for (const [key, timer] of [...timers]) {
+      if (timer.at <= window.Date.now() && timers.delete(key)) timer.callback();
+    }
+  };
+}
+
 async function renderPage(htmlPath, scriptPath, data, configure = () => {}) {
   const dom = new JSDOM(read(htmlPath), {
     runScripts: "outside-only",
@@ -39,10 +69,10 @@ async function renderPage(htmlPath, scriptPath, data, configure = () => {}) {
   const rendered = new Promise((resolve, reject) => {
     const observer = new dom.window.MutationObserver(() => {
       observer.disconnect();
-      dom.window.clearTimeout(timeout);
+      clearTimeout(timeout);
       resolve();
     });
-    const timeout = dom.window.setTimeout(() => {
+    const timeout = setTimeout(() => {
       observer.disconnect();
       reject(new Error(`${htmlPath} did not render`));
     }, 1000);
@@ -140,11 +170,7 @@ test("next practice skips finished, cancelled and invalid dates and never reopen
     { sessionId: "2099-02-30", date: "2099-02-30", status: "scheduled", responseStatus: "open", formUrl },
   ] };
   const dom = await renderPage("index.html", "assets/app.js", data, window => {
-    const OriginalDate = window.Date;
-    window.Date = class extends OriginalDate {
-      constructor(...args) { super(...(args.length ? args : ["2026-10-09T13:00:00Z"])); }
-      static now() { return new OriginalDate("2026-10-09T13:00:00Z").getTime(); }
-    };
+    setTime(window, "2026-10-09T13:00:00Z");
   });
   const document = dom.window.document;
   assert.match(document.getElementById("next-session-title").textContent, /2026\/10\/12/);
@@ -178,16 +204,40 @@ test("the schedule closes a stale form link at the advertised Tokyo cutoff", asy
     responseStatus: "changes-open", formUrl: "https://example.test/attendance" };
   for (const [time, open] of [["18:29:59", true], ["18:30:00", false]]) {
     const dom = await renderPage("index.html", "assets/app.js", { ...baseData, sessions: [session] }, window => {
-      const instant = Date.parse(`2026-10-09T${time}+09:00`);
-      window.Date = class extends Date {
-        constructor(...args) { super(...(args.length ? args : [instant])); }
-        static now() { return instant; }
-      };
+      setTime(window, `2026-10-09T${time}+09:00`);
     });
     const document = dom.window.document;
     assert.equal(document.querySelector("#next-session-form").hasAttribute("href"), open);
     assert.equal(Boolean(document.querySelector(".session-form-link")), open);
   }
+});
+
+test("an open schedule closes both links, advances Next Practice at the end and keeps today's card until JST midnight", async () => {
+  const sessions = [
+    { sessionId: "2027-12-31", date: "2027-12-31", time: "19:00-21:00", responseStatus: "changes-open", formUrl: "https://example.test/form" },
+    { sessionId: "2028-01-07", date: "2028-01-07", time: "19:00-21:00", responseStatus: "cancelled" },
+    { sessionId: "2028-01-14", date: "2028-01-14", time: "19:00-21:00", responseStatus: "upcoming" },
+  ];
+  let advance;
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, sessions }, window => {
+    advance = controlClock(window, "2027-12-31T18:29:59+09:00");
+  });
+  const document = dom.window.document;
+  const links = () => document.querySelectorAll("#next-session-form[href], .session-form-link[href]");
+  const title = document.getElementById("next-session-title");
+  assert.equal(links().length, 2);
+  advance("2027-12-31T18:30:00+09:00");
+  assert.equal(links().length, 0);
+  assert.match(document.getElementById("next-session-form").textContent, /closed.*受付終了/);
+  advance("2027-12-31T20:59:59+09:00");
+  assert.match(title.textContent, /2027\/12\/31/);
+  advance("2027-12-31T21:00:00+09:00");
+  assert.match(title.textContent, /2028\/1\/14/);
+  assert.match(document.querySelector(".is-next .session-date").textContent, /2028\/1\/14/);
+  assert.equal(document.querySelectorAll(".session-card").length, 3);
+  advance("2027-12-31T15:00:00Z", "pageshow");
+  assert.equal(document.querySelectorAll(".session-card").length, 2);
+  assert.match(document.querySelector(".session-date").textContent, /2028\/1\/7/);
 });
 
 test("an additional practice directs members to the group without offering the weekly Form", async () => {
@@ -374,6 +424,51 @@ test("attendance trends combine attending members and guests across yearly serie
   assert.match(tsv, /2026-07-17\t10\t3\t13/);
 });
 
+test("attendance catches up on return at Tokyo New Year and redraws the chart and TSV at the next midnight", async () => {
+  const sessions = [
+    { date: "2026-12-25", attendingCount: null },
+    { date: "2026-12-31", status: "cancelled", attendingCount: null },
+    { date: "2027-01-01", attendingCount: 6, guestCount: 2 },
+  ];
+  let advance;
+  const dots = [];
+  const dom = await renderPage("attendance.html", "assets/attendance.js", { ...baseData, sessions }, window => {
+    advance = controlClock(window, "2026-12-31T14:59:59Z");
+    window.CanvasRenderingContext2D = function () {};
+    const canvas = window.document.getElementById("attendance-chart");
+    Object.defineProperty(canvas.parentElement, "clientWidth", { value: 900, writable: true });
+    canvas.getContext = () => new Proxy({
+      clearRect: () => { dots.length = 0; },
+      arc: (x, y) => dots.push({ clientX: x, clientY: y }),
+    }, { get: (target, key) => target[key] || (() => {}) });
+  });
+  const document = dom.window.document;
+  const download = document.getElementById("attendance-download");
+  const range = document.getElementById("recorded-year-range");
+  assert.equal(document.getElementById("attendance-figure").hidden, true);
+  advance("2026-12-31T15:00:00Z", "visibilitychange");
+  assert.equal(range.textContent, "2026");
+  assert.equal(document.getElementById("attendance-figure").hidden, false);
+  assert.match(document.getElementById("cancelled-records-body").textContent, /2026\/12\/31/);
+  assert.equal(download.hasAttribute("href"), false);
+  assert.equal(dots.length, 0);
+  advance("2027-01-01T15:00:00Z");
+  assert.equal(range.textContent, "2026–2027");
+  assert.equal(document.getElementById("recorded-session-count").textContent, "1");
+  assert.match(document.getElementById("attendance-records-body").textContent, /2027\/1\/1/);
+  assert.equal(dots.length, 1);
+  assert.equal(decodeURIComponent(download.href.split(",")[1]), "\uFEFFdate\tattending_count\tguest_count\ttotal_participants\r\n2027-01-01\t6\t2\t8\r\n");
+
+  const canvas = document.getElementById("attendance-chart");
+  canvas.parentElement.clientWidth = 264;
+  dom.window.dispatchEvent(new dom.window.Event("resize"));
+  await new Promise(resolve => dom.window.requestAnimationFrame(resolve));
+  assert.equal(canvas.style.width, "264px");
+  assert.equal(dots.length, 1);
+  canvas.dispatchEvent(new dom.window.MouseEvent("pointerdown", dots[0]));
+  assert.match(document.getElementById("attendance-tooltip").textContent, /2027\/1\/1.*合計: 8/);
+});
+
 test("attendance table shows only the latest 20 practices while TSV keeps all records", async () => {
   const data = structuredClone(baseData);
   data.generatedAt = new Date().toISOString();
@@ -492,8 +587,7 @@ test("breaks share one bar per year while retaining reasons, date ranges and att
     const years = [];
     let path = [];
     const dom = await renderPage("attendance.html", "assets/attendance.js", data, window => {
-      const OriginalDate = window.Date;
-      window.Date = class extends OriginalDate { constructor(...args) { super(...(args.length ? args : ["2026-10-21T12:00:00+09:00"])); } };
+      setTime(window, "2026-10-21T12:00:00+09:00");
       window.CanvasRenderingContext2D = function () {};
       const canvas = window.document.getElementById("attendance-chart");
       Object.defineProperty(canvas.parentElement, "clientWidth", { value: width });
@@ -541,8 +635,7 @@ test("a later booking this week takes priority over a break through Sunday, even
   const dom = await renderPage("attendance.html", "assets/attendance.js", {
     ...baseData, sessions: [{ date: week.weekEnd, status: "scheduled" }], noPracticeWeeks: [week],
   }, window => {
-    const OriginalDate = window.Date;
-    window.Date = class extends OriginalDate { constructor(...args) { super(...(args.length ? args : ["2026-12-30T12:00:00+09:00"])); } };
+    setTime(window, "2026-12-30T12:00:00+09:00");
   });
   assert.match(dom.window.document.getElementById("cancelled-records-body").textContent, /No recorded cancellations/);
 });
@@ -550,8 +643,7 @@ test("a later booking this week takes priority over a break through Sunday, even
 test("a confirmed no-practice week can stand alone across a year boundary, and invalid history fails visibly", async () => {
   const week = { weekStart: "2026-12-28", weekEnd: "2027-01-03", reason: "no-reservation" };
   const configure = window => {
-    const OriginalDate = window.Date;
-    window.Date = class extends OriginalDate { constructor(...args) { super(...(args.length ? args : ["2027-01-01T00:00:00+09:00"])); } };
+    setTime(window, "2027-01-01T00:00:00+09:00");
     window.console.error = () => {};
   };
   const dom = await renderPage("attendance.html", "assets/attendance.js", { ...baseData, sessions: [], noPracticeWeeks: [week] }, configure);
@@ -574,10 +666,7 @@ test("cancellation-only history remains visible and excludes today in Japan", as
     { date: "2026-10-11", status: "scheduled", attendingCount: null },
   ] };
   const dom = await renderPage("attendance.html", "assets/attendance.js", data, window => {
-    const OriginalDate = window.Date;
-    window.Date = class extends OriginalDate {
-      constructor(...args) { super(...(args.length ? args : ["2026-10-12T15:00:00Z"])); }
-    };
+    setTime(window, "2026-10-12T15:00:00Z");
   });
   const document = dom.window.document;
   assert.equal(document.querySelectorAll("#cancelled-records-body tr").length, 1);
@@ -586,6 +675,20 @@ test("cancellation-only history remains visible and excludes today in Japan", as
   assert.equal(document.getElementById("attendance-empty").hidden, false);
   assert.equal(document.getElementById("attendance-download").getAttribute("aria-disabled"), "true");
   assert.equal(document.getElementById("recorded-session-count").textContent, "0");
+});
+
+test("an open page warns just after the weekly refresh and 15-minute grace period", async () => {
+  let advance;
+  const data = { ...baseData, generatedAt: "2026-12-25T06:00:00+09:00" };
+  const dom = await renderPage("attendance.html", "assets/attendance.js", data, window => {
+    advance = controlClock(window, "2027-01-01T06:14:59+09:00");
+  });
+  const banner = dom.window.document.getElementById("data-health");
+  advance("2027-01-01T06:15:00+09:00");
+  assert.equal(banner.hidden, true);
+  advance("2027-01-01T06:15:00.001+09:00");
+  assert.equal(banner.hidden, false);
+  assert.match(banner.textContent, /latest data.*JST.*最新でない/);
 });
 
 test("public data freshness warning follows the weekly heartbeat", async () => {
