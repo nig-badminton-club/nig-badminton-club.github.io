@@ -161,13 +161,15 @@
       countBlock(stats && stats.externalCount, "External members / 遺伝研外メンバー"),
     ].join("");
 
-    if (!stats || !stats.lastSuccessAt) {
-      detail.textContent = "Member counts will appear after Google Groups access is authorized. / Google Groupsへのアクセス承認後に部員数を表示します。";
+    if (stats.status === "unavailable") {
+      detail.textContent = stats.lastSuccessAt
+        ? `The latest update failed. Showing previous counts. / 更新に失敗したため、前回の部員数を表示しています。 Last successful update / 最後に更新できた日時: ${formatDateTime(stats.lastSuccessAt)}`
+        : "The member count update failed. / 部員数の更新に失敗しました。";
       return;
     }
-    detail.textContent = stats.status === "ok"
+    detail.textContent = stats.lastSuccessAt
       ? `Last updated / 最終更新: ${formatDateTime(stats.lastSuccessAt)}`
-      : `Last successful update / 最後に更新できた日時: ${formatDateTime(stats.lastSuccessAt)}`;
+      : "Member counts are pending. / 部員数は未集計です。";
   }
 
   function responseStateText(session) {
@@ -330,11 +332,11 @@
   loadData()
     .then((data) => {
       validateData(data);
-      renderMeta(data);
       renderUpdateInfo(data);
       renderMemberStats(data.memberStats || {});
-      renderPolicy(data.policy || {});
       if (document.getElementById("session-list") || document.getElementById("next-session-title")) {
+        renderMeta(data);
+        renderPolicy(data.policy || {});
         watchTokyoDay(clock => {
           const sessions = upcomingSessions(data.sessions, clock);
           const nextSession = findNextSession(sessions, clock);

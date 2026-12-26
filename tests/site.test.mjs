@@ -210,8 +210,17 @@ test("next practice skips finished, cancelled and invalid dates and never reopen
   }
 });
 
+test("About and the schedule load the same versioned public data and app scripts", () => {
+  const scripts = page => {
+    const document = JSDOM.fragment(read(page));
+    return ["public-data.js", "app.js"].map(file => document.querySelector(`script[defer][src^="assets/${file}?v="]`).src);
+  };
+  assert.deepEqual(scripts("about.html"), scripts("index.html"));
+});
+
 for (const [page, script, target, errorText, successText] of [
   ["index.html", "assets/app.js", "next-session-title", /schedule unavailable/i, /No upcoming practices/],
+  ["about.html", "assets/app.js", "member-stats-detail", /Member counts are unavailable/, /Member counts are pending/],
   ["attendance.html", "assets/attendance.js", "attendance-empty", /could not be loaded/i, /No completed attendance/],
   ["join.html", "assets/join.js", "membership-status", /currently unavailable/i, /Google sign-in/],
 ]) {
@@ -282,6 +291,26 @@ for (const [page, script, target, errorText, successText] of [
     assert.equal(document.querySelector('[role="status"] button'), null);
   });
 }
+
+test("About distinguishes pending, failed, current and previous member counts", async () => {
+  const snapshot = { lastSuccessAt: "2026-12-25T15:30:00Z", totalCount: 7, nigCount: 7, externalCount: 0 };
+  for (const [memberStats, message] of [
+    [{ status: "pending" }, /pending.*未集計/],
+    [{ status: "unavailable", totalCount: null }, /update failed.*更新に失敗/i],
+    [{ status: "ok", ...snapshot }, /Last updated.*最終更新/],
+    [{ status: "unavailable", ...snapshot }, /update failed.*previous counts.*更新に失敗.*前回/i],
+  ]) {
+    const dom = await renderPage("about.html", "assets/app.js", { ...baseData, memberStats });
+    const { document } = dom.window;
+    const detail = document.getElementById("member-stats-detail").textContent;
+    assert.match(detail, message);
+    if (memberStats.lastSuccessAt) assert.match(detail, /Dec 26.*JST.*12月26日 00:30/);
+    const counts = [...document.querySelectorAll("#member-stats-counts strong")].map(node => node.textContent);
+    assert.deepEqual(counts, memberStats.lastSuccessAt ? ["7", "7", "0"] : ["—", "—", "—"]);
+    assert.equal(document.querySelector("#data-health button"), null);
+    close(dom);
+  }
+});
 
 test("the schedule closes a stale form link at the advertised Tokyo cutoff", async () => {
   const session = { sessionId: "2026-10-09", date: "2026-10-09", time: "19:00-21:00", status: "scheduled",

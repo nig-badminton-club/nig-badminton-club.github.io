@@ -107,8 +107,15 @@ A configured JSONP URL is tried first. A load error or five-second timeout
 falls back to the committed JSON. There is no
 server-side environment-variable or CLI override and no local build/cache to
 regenerate. Use the HTTP preview rather than opening HTML via `file:`.
-The schedule, attendance and membership pages use the same loading order and
-reject unsuccessful HTTP responses before rendering their JSON bodies.
+The schedule, About, attendance and membership pages use the same loading order
+and reject unsuccessful HTTP responses before rendering their JSON bodies.
+Keep the versioned URLs for `public-data.js` and `app.js` in sync between
+`index.html` and `about.html` when either script changes.
+
+On About, Retry reloads the published data. It cannot refresh the member counts
+at the source. A pending count has no snapshot yet. If the latest update failed
+(`unavailable`), About labels any retained counts as previous values and shows
+`lastSuccessAt` in Japan time.
 
 The schedule temporarily displays the four-member rule for older summaries
 that counted guests. Remove that translation once the publisher and published
