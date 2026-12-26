@@ -48,6 +48,19 @@ class PublicDataTest(unittest.TestCase):
             with self.subTest(patch=patch):
                 self.assertTrue(validator.validate_public_data({**DATA, **patch}))
 
+    def test_optional_schedule_fields_accept_free_text_only(self):
+        details = {"time": "TBD", "location": "Gym / 体育館", "reservationTime": "",
+                   "reservationStatus": "Awaiting lottery", "publicNote": "Bring shoes / 靴を持参"}
+        session = {**SESSION, "sessionId": "private-id", **details}
+        data = {**DATA, "sessions": [SESSION, session]}
+        self.assertEqual(validator.validate_public_data(data), [])
+        for field in details:
+            for value in (True, 0, 123, None):
+                with self.subTest(field=field, value=value):
+                    invalid = {**data, "sessions": [SESSION, {**session, field: value}]}
+                    self.assertEqual(validator.validate_public_data(invalid),
+                                     [f"sessions[1].{field} must be a string"])
+
     def test_key_pickup_status_is_optional_and_aggregate_only(self):
         self.assertEqual(validator.validate_public_data(DATA), [])
         for status in ["confirmed", "pending", "awaiting-assignment", "unassigned", "not-required", "", None]:
@@ -210,6 +223,9 @@ class PublicDataTest(unittest.TestCase):
             note = json.dumps('練習 "publicNote": NaN, Infinity, -Infinity', ensure_ascii=False)
             path.write_text(with_note(note), encoding="utf-8")
             self.check_site(root, 0)
+
+            path.write_text(with_note("1e400"), encoding="utf-8")
+            self.assertEqual(self.check_site(root, 1).strip(), "sessions[0].publicNote must be a string")
 
             cases = [
                 ('{"clubName":"private-value",' + raw[1:], "duplicate key"),

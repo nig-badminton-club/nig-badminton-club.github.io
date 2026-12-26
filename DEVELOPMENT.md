@@ -127,6 +127,10 @@ equivalent JSON escapes) and unquoted `NaN`, `Infinity` and `-Infinity` before
 checking fields. Test these cases through the CLI with temporary raw JSON
 fixtures. Serializing a dictionary would erase duplicates.
 
+Session fields `time`, `location`, `reservationTime`, `reservationStatus` and
+`publicNote` are optional. When present, they must be strings. Empty strings,
+free text such as `TBD` and bilingual notes are valid.
+
 Static validation checks `membership.formUrl` and every `sessions[].formUrl`,
 even when the schedule hides the link. Both fields may be omitted or set to
 `""`, except that manual sessions require `""`. Otherwise use an HTTP(S) URL

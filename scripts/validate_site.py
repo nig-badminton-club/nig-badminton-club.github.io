@@ -135,6 +135,9 @@ def validate_public_data(data):
         if any(isinstance(value, (list, dict)) for value in session.values()):
             errors.append(f"{path} fields must contain scalar values")
             continue
+        for key in ("time", "location", "reservationTime", "reservationStatus", "publicNote"):
+            if key in session and not isinstance(session[key], str):
+                errors.append(f"{path}.{key} must be a string")
         value = session.get("date")
         try:
             if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
