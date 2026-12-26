@@ -478,6 +478,7 @@ code {
   margin: 0;
   padding: 0 0 0 28px;
   display: grid;
+  grid-template-columns: fit-content(12rem) minmax(0, 1fr);
   gap: 14px;
   max-width: 920px;
   position: relative;
@@ -500,7 +501,8 @@ code {
   border-radius: 8px;
   background: white;
   display: grid;
-  grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   grid-template-areas:
     "time title"
     "time body";
@@ -525,16 +527,24 @@ code {
 
 .step-time {
   grid-area: time;
+  align-self: start;
   display: inline-flex;
   align-items: center;
   width: fit-content;
   min-height: 26px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: #e7f4ef;
   color: var(--green);
   font-size: 0.78rem;
   font-weight: 800;
+}
+
+.step-time,
+.flow-step h3 {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .flow-step h3 {
@@ -545,7 +555,7 @@ code {
 
 .flow-step > p,
 .step-details {
-  grid-area: body;
+  grid-column: body;
 }
 
 .step-details {
@@ -1043,6 +1053,7 @@ footer {
   }
 
   .flow-diagram {
+    grid-template-columns: minmax(0, 1fr);
     padding-left: 22px;
   }
 
@@ -1051,7 +1062,6 @@ footer {
   }
 
   .flow-step {
-    grid-template-columns: 1fr;
     grid-template-areas:
       "time"
       "title"
