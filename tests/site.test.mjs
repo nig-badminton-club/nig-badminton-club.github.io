@@ -195,6 +195,7 @@ for (const [page, script, target, errorText] of [
     assert.match(dom.window.document.getElementById(target).textContent, errorText);
     if (page === "attendance.html") {
       assert.match(dom.window.document.getElementById("cancelled-records-body").textContent, /could not be loaded/);
+      assert.equal(dom.window.document.getElementById("attendance-records-toggle").hidden, true);
     }
   });
 }
@@ -469,7 +470,7 @@ test("attendance catches up on return at Tokyo New Year and redraws the chart an
   assert.match(document.getElementById("attendance-tooltip").textContent, /2027\/1\/1.*合計: 8/);
 });
 
-test("attendance table shows only the latest 20 practices while TSV keeps all records", async () => {
+test("the records button switches between the latest 20 and all practices without changing focus or TSV bytes", async () => {
   const data = structuredClone(baseData);
   data.generatedAt = new Date().toISOString();
   data.sessions = Array.from({ length: 21 }, (_, index) => ({
@@ -479,17 +480,81 @@ test("attendance table shows only the latest 20 practices while TSV keeps all re
     attendingCount: index + 1,
     guestCount: 0,
   }));
-  const dom = await renderPage("attendance.html", "assets/attendance.js", data);
+  const dom = await renderPage("attendance.html", "assets/attendance.js", data, window => {
+    setTime(window, "2026-01-22T00:00:00+09:00");
+    assert.equal(window.document.getElementById("attendance-records-toggle").hidden, true);
+  });
   const document = dom.window.document;
-  const visibleRows = Array.from(document.querySelectorAll("#attendance-records-body tr"));
-  assert.equal(visibleRows.length, 20);
-  assert.match(visibleRows[0].textContent, /2026\/1\/21/);
-  assert.match(visibleRows[19].textContent, /2026\/1\/2/);
+  const heading = document.getElementById("records-title");
+  assert.ok(document.querySelector(`#chart-caption a[href="#${heading.id}"]`));
+  heading.focus();
+  assert.equal(document.activeElement, heading);
+  const toggle = document.querySelector("button#attendance-records-toggle");
+  const body = document.getElementById("attendance-records-body");
+  assert.equal(toggle.hidden, false);
+  assert.equal(toggle.getAttribute("aria-controls"), body.id);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  const dates = () => Array.from(body.rows, row => row.cells[0].textContent);
+  const newestFirst = Array.from({ length: 21 }, (_, index) => `2026/1/${21 - index}`);
+  assert.deepEqual(dates(), newestFirst.slice(0, 20));
   const download = document.getElementById("attendance-download");
-  const tsv = decodeURIComponent(download.href.split(",")[1]);
-  assert.match(tsv, /2026-01-01\t1\t0\t1/);
-  assert.match(tsv, /2026-01-21\t21\t0\t21/);
-  assert.equal(tsv.split("\r\n").filter(Boolean).length, 22);
+  const fullTsv = "\uFEFFdate\tattending_count\tguest_count\ttotal_participants\r\n" +
+    data.sessions.map(({ date, attendingCount }) => `${date}\t${attendingCount}\t0\t${attendingCount}\r\n`).join("");
+  const tsv = () => decodeURIComponent(download.href.split(",")[1]);
+  assert.equal(tsv(), fullTsv);
+
+  toggle.focus();
+  toggle.click();
+  assert.equal(document.activeElement, toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(dates(), newestFirst);
+  assert.equal(tsv(), fullTsv);
+  toggle.click();
+  assert.equal(document.activeElement, toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(dates(), newestFirst.slice(0, 20));
+  assert.equal(tsv(), fullTsv);
+});
+
+test("only completed practices unlock older rows and the chosen view survives Tokyo midnight", async () => {
+  const sessions = Array.from({ length: 23 }, (_, week) => ({
+    date: new Date(Date.UTC(2026, 6, 3 + week * 7)).toISOString().slice(0, 10),
+    attendingCount: 8, guestCount: week === 0 ? null : 2,
+  }));
+  sessions.push(
+    { date: "2026-06-26", attendingCount: null },
+    { date: "2026-06-19", responseStatus: "cancelled", attendingCount: 9 },
+  );
+  const noPracticeWeeks = [{ weekStart: "2026-06-08", weekEnd: "2026-06-14", reason: "no-reservation" }];
+  let advance;
+  const dom = await renderPage("attendance.html", "assets/attendance.js", { ...baseData, sessions, noPracticeWeeks }, window => {
+    advance = controlClock(window, "2026-11-20T14:59:59Z");
+  });
+  const document = dom.window.document;
+  const toggle = document.getElementById("attendance-records-toggle");
+  const rows = document.getElementById("attendance-records-body").rows;
+  assert.equal(rows.length, 20);
+  assert.equal(toggle.hidden, true);
+  advance("2026-11-20T15:00:00Z");
+  assert.equal(toggle.hidden, false);
+  assert.equal(rows.length, 20);
+  assert.equal(rows[0].cells[0].textContent, "2026/11/20");
+  toggle.focus();
+  toggle.click();
+  assert.equal(rows.length, 21);
+  advance("2026-11-27T15:00:00Z", "pageshow");
+  assert.equal(document.activeElement, toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(rows.length, 22);
+  assert.equal(rows[0].cells[0].textContent, "2026/11/27");
+  assert.deepEqual(Array.from(rows[21].cells, cell => cell.textContent), ["2026/7/3", "8", "0", "8"]);
+  toggle.click();
+  advance("2026-12-04T15:00:00Z", "visibilitychange");
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(rows.length, 20);
+  assert.equal(rows[0].cells[0].textContent, "2026/12/4");
+  toggle.click();
+  assert.equal(rows.length, 23);
 });
 
 test("cancellation marks show reasons on hover and tap without entering attendance totals or TSV", async () => {

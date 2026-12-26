@@ -1,6 +1,8 @@
 (function () {
   const { loadData, validateData, escapeHtml, watchTokyoDay, isCancelled, renderUpdateInfo } = window.NigBadmintonPublic;
   const monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const recentLimit = 20;
+  let showAllRecords = false;
   let chartState = null;
   let tooltipFrame = 0;
   let pointerPosition = null;
@@ -136,8 +138,21 @@
   function renderTable(points) {
     const body = document.getElementById("attendance-records-body");
     if (!body) return;
+    const toggle = document.getElementById("attendance-records-toggle");
+    if (toggle) {
+      toggle.hidden = points.length <= recentLimit;
+      if (toggle.hidden) showAllRecords = false;
+      toggle.setAttribute("aria-expanded", String(showAllRecords));
+      toggle.innerHTML = showAllRecords
+        ? `<span lang="en">Show latest ${recentLimit}</span> / 最新${recentLimit}件を表示`
+        : `<span lang="en">Show all ${points.length}</span> / 全${points.length}件を表示`;
+      toggle.onclick = () => {
+        showAllRecords = !showAllRecords;
+        renderTable(points);
+      };
+    }
     body.innerHTML = points.length
-      ? points.slice(-20).reverse().map((point) => `
+      ? points.slice(showAllRecords ? 0 : -recentLimit).reverse().map((point) => `
           <tr>
             <th scope="row">${escapeHtml(formatDate(point.date))}</th>
             <td>${escapeHtml(point.attending)}</td>

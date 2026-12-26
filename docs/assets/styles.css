@@ -774,6 +774,17 @@ code {
   margin-top: 30px;
 }
 
+.attendance-records button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: white;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
 .download-action {
   min-width: 210px;
 }

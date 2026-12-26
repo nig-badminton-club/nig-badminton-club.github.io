@@ -122,7 +122,7 @@ The freshness warning appears once the snapshot is older than seven days plus
 15 minutes. To check rollover with a viewer still on the previous calendar day,
 run `TZ=America/Los_Angeles node --test tests/site.test.mjs`.
 
-`attendance.html` derives its chart and download from `sessions`: valid
+`attendance.html` derives its chart, records table and download from `sessions`: valid
 `YYYY-MM-DD` dates strictly before today in Asia/Tokyo, non-`cancelled` status,
 and finite numeric `attendingCount` are required. Today and future dates are
 excluded; a null/missing attendance count is unavailable, not zero. Missing or
@@ -153,9 +153,12 @@ a BOM, tab separators and CRLF line endings, ordered by ascending date:
 | `total_participants` | Sum of the preceding two counts, people |
 
 These are planned participation counts, not confirmed physical attendance or
-unique people across multiple practices. The table shows the latest 20 records
-in descending date order; the chart and TSV include all qualifying records.
-The download is disabled when no records qualify.
+unique people across multiple practices. The chart caption links to the records
+heading. The table shows the latest 20 qualifying practices by default, newest
+first. When more qualify, a button switches between all records and the latest
+20 without moving keyboard focus. Tokyo midnight refreshes keep the selected
+view. The chart and TSV always include all qualifying records. The download
+is disabled when no records qualify.
 
 Recorded past sessions with `status` or `responseStatus` equal to `cancelled`
 are shown separately: year-specific × marks below the participant chart, with
