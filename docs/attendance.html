@@ -16,8 +16,8 @@
     <link rel="icon" href="favicon.svg?v=20261021-1" type="image/svg+xml">
     <link rel="stylesheet" href="assets/styles.css?v=20261226-3">
     <script defer src="data/config.js"></script>
-    <script defer src="assets/public-data.js?v=20261226-1"></script>
-    <script defer src="assets/attendance.js?v=20261226-2"></script>
+    <script defer src="assets/public-data.js?v=20261226-3"></script>
+    <script defer src="assets/attendance.js?v=20261226-3"></script>
   </head>
   <body>
     <a class="skip-link" href="#main"><span lang="en">Skip to main content</span> / 本文へ移動</a>
@@ -67,7 +67,7 @@
           <ul id="attendance-legend" class="attendance-legend" aria-label="Year legend / 年ごとの凡例"></ul>
         </div>
 
-        <p id="attendance-empty" class="attendance-empty" hidden>No completed attendance totals are available yet. / 参加者数の集計データはまだありません。</p>
+        <p id="attendance-empty" class="attendance-empty" role="status" hidden>No completed attendance totals are available yet. / 参加者数の集計データはまだありません。</p>
         <figure id="attendance-figure" class="attendance-figure">
           <div class="attendance-chart-wrap">
             <canvas id="attendance-chart" role="img" aria-label="Yearly participant counts, with cancellations and weeks without gym reservations on one bar per year below the chart / 年ごとの参加者数と、グラフ下部の年ごとに1本のバーに示した中止日・予約なしの週" aria-describedby="chart-caption"></canvas>

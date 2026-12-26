@@ -1,5 +1,5 @@
 (function () {
-  const { loadData, validateData, safeHref } = window.NigBadmintonPublic;
+  const { loadData, renderLoadError, validateData, safeHref } = window.NigBadmintonPublic;
   const status = document.getElementById("membership-status");
   const link = document.getElementById("membership-form-link");
 
@@ -22,6 +22,6 @@
     })
     .catch((error) => {
       console.error(error);
-      status.textContent = "The membership form is currently unavailable. Please try again later. / 現在、メンバー手続きフォームを利用できません。時間をおいて再度お試しください。";
+      renderLoadError(status, "The membership form is currently unavailable. / 現在、メンバー手続きフォームを利用できません。");
     });
 })();

@@ -32,9 +32,27 @@
       try { return await loadJsonp(jsonpUrl); }
       catch (error) { console.warn(error); }
     }
-    const response = await fetch("data/public.json", { cache: "no-cache" });
-    if (!response.ok) throw new Error(`Public data request failed: HTTP ${response.status}`);
-    return response.json();
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch("data/public.json", { cache: "no-cache", signal: controller.signal });
+      if (!response.ok) throw new Error(`Public data request failed: HTTP ${response.status}`);
+      // Keep the deadline active while the response body is still arriving.
+      return await response.json();
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
+  function renderLoadError(status, message) {
+    if (!status) return;
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "primary-action";
+    retry.innerHTML = '<span lang="en">Retry</span>&nbsp;/ 再試行';
+    retry.addEventListener("click", () => window.location.reload());
+    status.hidden = false;
+    status.replaceChildren(message, " ", retry);
   }
 
   function validateData(data) {
@@ -172,5 +190,5 @@
     watchTime((now, checkAt) => renderDataHealth(data, now, checkAt));
   }
 
-  window.NigBadmintonPublic = { loadData, validateData, safeHref, escapeHtml, getTodayKey, watchTokyoDay, isCancelled, formatDateTime, renderUpdateInfo };
+  window.NigBadmintonPublic = { loadData, renderLoadError, validateData, safeHref, escapeHtml, getTodayKey, watchTokyoDay, isCancelled, formatDateTime, renderUpdateInfo };
 })();

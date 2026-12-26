@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import axe from "axe-core";
-import { JSDOM } from "jsdom";
+import { JSDOM, VirtualConsole } from "jsdom";
 
 const docsUrl = new URL("../docs/", import.meta.url);
 const openWindows = new Set();
@@ -28,9 +28,8 @@ function setTime(window, timestamp) {
   };
 }
 
-function controlClock(window, start) {
+function controlClock(window, start, timers = new Map()) {
   setTime(window, start);
-  const timers = new Map();
   let id = 0;
   window.setTimeout = (callback, delay) => {
     timers.set(++id, { callback, at: window.Date.now() + delay });
@@ -50,8 +49,9 @@ function controlClock(window, start) {
   };
 }
 
-async function renderPage(htmlPath, scriptPath, data, configure = () => {}) {
+async function renderPage(htmlPath, scriptPath, data, configure = () => {}, virtualConsole) {
   const dom = new JSDOM(read(htmlPath), {
+    virtualConsole,
     runScripts: "outside-only",
     pretendToBeVisual: true,
     url: `https://nig-badminton-club.github.io/${htmlPath}`,
@@ -122,8 +122,35 @@ test("shared loader isolates concurrent JSONP callbacks and validates without a 
 
 test("shared loader rejects HTTP errors even when their bodies are valid JSON", async () => {
   const { window } = publicDataDom();
-  window.fetch = async () => ({ ok: false, status: 503, json: async () => structuredClone(baseData) });
+  const timers = new Map();
+  controlClock(window, "2026-12-26T00:00:00Z", timers);
+  const response = Response.json(baseData, { status: 503 });
+  window.fetch = async () => response;
   await assert.rejects(window.NigBadmintonPublic.loadData(), /HTTP 503/);
+  assert.equal(response.bodyUsed, false);
+  assert.equal(timers.size, 0);
+});
+
+test("static data uses one revalidated request and clears its deadline on success and errors", async () => {
+  const { window } = publicDataDom();
+  const timers = new Map();
+  controlClock(window, "2026-12-26T00:00:00Z", timers);
+  for (const failure of [null, "network", "json"]) {
+    const requests = [];
+    window.fetch = async (url, options) => {
+      requests.push({ url, ...options });
+      if (failure === "network") throw new Error("offline");
+      return failure === "json" ? new Response("{") : Response.json(baseData);
+    };
+    const load = window.NigBadmintonPublic.loadData();
+    if (failure) await assert.rejects(load, failure === "network" ? /offline/ : SyntaxError);
+    else assert.deepEqual(await load, baseData);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, "data/public.json");
+    assert.equal(requests[0].cache, "no-cache");
+    assert.equal(requests[0].signal.aborted, false);
+    assert.equal(timers.size, 0);
+  }
 });
 
 test("shared loader tries configured JSONP first and falls back only on transport failure", async () => {
@@ -183,20 +210,76 @@ test("next practice skips finished, cancelled and invalid dates and never reopen
   }
 });
 
-for (const [page, script, target, errorText] of [
-  ["index.html", "assets/app.js", "next-session-title", /schedule unavailable/i],
-  ["attendance.html", "assets/attendance.js", "attendance-empty", /could not be loaded/i],
-  ["join.html", "assets/join.js", "membership-status", /currently unavailable/i],
+for (const [page, script, target, errorText, successText] of [
+  ["index.html", "assets/app.js", "next-session-title", /schedule unavailable/i, /No upcoming practices/],
+  ["attendance.html", "assets/attendance.js", "attendance-empty", /could not be loaded/i, /No completed attendance/],
+  ["join.html", "assets/join.js", "membership-status", /currently unavailable/i, /Google sign-in/],
 ]) {
   test(`${page} displays a public-data validation failure`, async () => {
     const dom = await renderPage(page, script, { ...baseData, sessions: [null] }, window => {
       window.console.error = () => {};
     });
-    assert.match(dom.window.document.getElementById(target).textContent, errorText);
+    const { document } = dom.window;
+    assert.match(document.getElementById(target).textContent, errorText);
+    assert.equal(document.querySelectorAll('[role="status"] button').length, 1);
+    if (page === "index.html") assert.match(document.getElementById("policy-content").textContent, /could not be loaded/);
     if (page === "attendance.html") {
-      assert.match(dom.window.document.getElementById("cancelled-records-body").textContent, /could not be loaded/);
-      assert.equal(dom.window.document.getElementById("attendance-records-toggle").hidden, true);
+      assert.match(document.getElementById("cancelled-records-body").textContent, /could not be loaded/);
+      assert.match(document.getElementById("attendance-records-body").textContent, /could not be loaded/);
+      assert.doesNotMatch(document.querySelector(".trend-summary").textContent, /—/);
+      assert.equal(document.getElementById("attendance-records-toggle").hidden, true);
     }
+  });
+
+  test(`${page} cancels stalled headers and bodies and offers one manual reload`, async () => {
+    for (const stage of ["headers", "body"]) {
+      const timers = new Map();
+      const errors = [];
+      const virtualConsole = new VirtualConsole().on("jsdomError", error => errors.push(error));
+      let advance, signal, waiting;
+      let requests = 0;
+      const pending = renderPage(page, script, baseData, window => {
+        advance = controlClock(window, "2026-12-26T00:00:00Z", timers);
+        const stall = phase => new Promise((_, reject) => {
+          waiting = phase;
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+        window.fetch = async (url, options) => {
+          requests++;
+          signal = options.signal;
+          return stage === "headers" ? stall("headers") : { ok: true, json: () => stall("body") };
+        };
+      }, virtualConsole);
+      await new Promise(setImmediate);
+      assert.equal(waiting, stage);
+      assert.equal(timers.size, 1);
+      assert.equal(signal.aborted, false);
+      advance("2026-12-26T00:00:10Z");
+      const dom = await pending;
+      const { document } = dom.window;
+      assert.equal(signal.aborted, true);
+      assert.equal(timers.size, 0);
+      assert.equal(requests, 1);
+      assert.match(document.getElementById(target).textContent, errorText);
+      assert.doesNotMatch(document.body.textContent, /Loading|読み込み中|読み込んでいます/);
+      assert.equal(document.querySelector("#next-session-form[href], #attendance-download[href], #membership-form-link[href]"), null);
+      const buttons = document.querySelectorAll('[role="status"] button');
+      assert.equal(buttons.length, 1);
+      const [retry] = buttons;
+      assert.equal(retry.closest("[hidden]"), null);
+      assert.match(retry.textContent, /Retry.*再試行/);
+      retry.focus();
+      assert.equal(document.activeElement, retry);
+      retry.click();
+      // jsdom reports navigation attempts instead of loading the next document.
+      assert.equal(errors.length, 1);
+      assert.match(errors[0].message, /navigation/);
+      close(dom);
+    }
+    const recovered = await renderPage(page, script, baseData);
+    const { document } = recovered.window;
+    assert.match(document.getElementById(target).textContent, successText);
+    assert.equal(document.querySelector('[role="status"] button'), null);
   });
 }
 
@@ -787,6 +870,7 @@ test("admin and membership links reject unsafe URLs and remain unavailable witho
     const join = await renderPage("join.html", "assets/join.js", { ...baseData, membership: { formUrl: url } });
     assert.equal(join.window.document.getElementById("membership-form-link").hasAttribute("href"), false);
     assert.match(join.window.document.getElementById("membership-status").textContent, /being prepared/);
+    assert.equal(join.window.document.querySelector("#membership-status button"), null);
   }
 });
 

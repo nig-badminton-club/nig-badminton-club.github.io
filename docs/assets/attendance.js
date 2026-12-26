@@ -1,5 +1,5 @@
 (function () {
-  const { loadData, validateData, escapeHtml, watchTokyoDay, isCancelled, renderUpdateInfo } = window.NigBadmintonPublic;
+  const { loadData, renderLoadError, validateData, escapeHtml, watchTokyoDay, isCancelled, renderUpdateInfo } = window.NigBadmintonPublic;
   const monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const recentLimit = 20;
   let showAllRecords = false;
@@ -459,13 +459,15 @@
     .then(render)
     .catch((error) => {
       console.error(error);
-      const empty = document.getElementById("attendance-empty");
+      const message = "Attendance data could not be loaded. / 参加者数のデータを読み込めませんでした。";
+      renderLoadError(document.getElementById("attendance-empty"), message);
       const figure = document.getElementById("attendance-figure");
-      if (empty) {
-        empty.hidden = false;
-        empty.textContent = "Attendance data could not be loaded. / 参加者数のデータを読み込めませんでした。";
-      }
       if (figure) figure.hidden = true;
+      for (const field of document.querySelectorAll("#recorded-session-count, #recorded-year-range")) {
+        field.textContent = "Unavailable / 取得できません";
+      }
+      const records = document.getElementById("attendance-records-body");
+      if (records) records.innerHTML = `<tr><td colspan="4">${message}</td></tr>`;
       const cancellations = document.getElementById("cancelled-records-body");
       if (cancellations) cancellations.innerHTML = `<tr><td colspan="2">Cancellation data could not be loaded. / 休み・中止日のデータを読み込めませんでした。</td></tr>`;
     });

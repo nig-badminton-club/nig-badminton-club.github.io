@@ -1,5 +1,5 @@
 (function () {
-  const { loadData, validateData, safeHref, escapeHtml, watchTokyoDay, isCancelled, formatDateTime, renderUpdateInfo } = window.NigBadmintonPublic;
+  const { loadData, renderLoadError, validateData, safeHref, escapeHtml, watchTokyoDay, isCancelled, formatDateTime, renderUpdateInfo } = window.NigBadmintonPublic;
   let practiceDateFormatter;
 
   function formatDate(dateString) {
@@ -351,10 +351,8 @@
       if (detail) detail.textContent = "Member counts are unavailable. / 部員数を読み込めません。";
       const sessions = document.getElementById("session-list");
       if (sessions) sessions.innerHTML = `<p class="muted">The practice schedule could not be loaded. / 練習予定を読み込めませんでした。</p>`;
-      const banner = document.getElementById("data-health");
-      if (banner) {
-        banner.hidden = false;
-        banner.textContent = "The website data could not be loaded. Please try again later. / サイトのデータを読み込めませんでした。時間をおいて再度お試しください。";
-      }
+      const policy = document.getElementById("policy-content");
+      if (policy) policy.textContent = "Participation information could not be loaded. / 参加案内を読み込めませんでした。";
+      renderLoadError(document.getElementById("data-health"), "The website data could not be loaded. / サイトのデータを読み込めませんでした。");
     });
 })();
