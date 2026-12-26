@@ -107,6 +107,13 @@ regenerate. Use the HTTP preview rather than opening HTML via `file:`.
 The schedule, attendance and membership pages use the same loading order and
 reject unsuccessful HTTP responses before rendering their JSON bodies.
 
+The entire JSON file is public, including values the schedule hides. Static
+validation limits `keyPickupStatus` to the aggregate states recognized by
+`keyPickupStatusBlock` in `app.js` (`confirmed`, `pending`, `awaiting-assignment`,
+`unassigned`, `not-required`). The field may also be absent, empty or null.
+Keep assignee details, confirmation times, links and tokens private. Session
+errors use zero-based array indexes so logs do not expose session IDs.
+
 Open pages use the loaded snapshot until reloaded. The schedule closes links
 for open forms 30 minutes before practice, advances Next Practice at the end,
 and keeps today's cards until midnight in Tokyo. Both the schedule and attendance

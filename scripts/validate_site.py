@@ -53,20 +53,22 @@ def validate_public_data(data):
         "unansweredCount", "guestCount", "roleStatus", "keyPickupStatus",
         "publicNote", "formUrl",
     }
+    pickup_statuses = ("confirmed", "pending", "awaiting-assignment", "unassigned", "not-required")
     seen = set()
-    for session in sessions:
+    for index, session in enumerate(sessions):
+        path = f"sessions[{index}]"
         if not isinstance(session, dict):
-            errors.append("Each session must be an object")
+            errors.append(f"{path} must be an object")
             continue
         session_id = session.get("sessionId")
         if not isinstance(session_id, str) or not session_id or session_id in seen:
-            errors.append("Session IDs must be nonempty unique strings")
+            errors.append(f"{path}.sessionId must be a nonempty unique string")
         else:
             seen.add(session_id)
         if set(session) - public_fields:
-            errors.append(f"session {session_id} contains unapproved public fields")
+            errors.append(f"{path} contains unapproved public fields")
         if any(isinstance(value, (list, dict)) for value in session.values()):
-            errors.append("Session fields must contain scalar values")
+            errors.append(f"{path} fields must contain scalar values")
             continue
         value = session.get("date")
         try:
@@ -74,29 +76,31 @@ def validate_public_data(data):
                 raise ValueError()
             date.fromisoformat(value)
         except ValueError:
-            errors.append(f"session {session_id} has an invalid practice date")
+            errors.append(f"{path} has an invalid practice date")
         status = session.get("status")
         response_status = session.get("responseStatus")
         if status not in {"scheduled", "tentative", "cancelled"}:
-            errors.append(f"session {session_id} has invalid status")
+            errors.append(f"{path} has invalid status")
         if response_status not in {"open", "changes-open", "closed", "upcoming", "cancelled", "unavailable", "manual"}:
-            errors.append(f"session {session_id} has invalid responseStatus")
+            errors.append(f"{path} has invalid responseStatus")
         if response_status == "manual" and session.get("formUrl") != "":
-            errors.append(f"manual session {session_id} must have an empty formUrl")
+            errors.append(f"{path}.formUrl must be empty for manual sessions")
         if (status == "cancelled") != (response_status == "cancelled"):
-            errors.append(f"session {session_id} has inconsistent cancellation status")
+            errors.append(f"{path} has inconsistent cancellation status")
         if session.get("roleStatus") not in {"pending", "assigned", "unassigned"}:
-            errors.append(f"session {session_id} has invalid roleStatus")
+            errors.append(f"{path} has invalid roleStatus")
+        if session.get("keyPickupStatus") not in (None, "", *pickup_statuses):
+            errors.append(f"{path}.keyPickupStatus must be one of {', '.join(pickup_statuses)}, empty or null")
         for key in ["attendingCount", "absentCount", "unansweredCount", "guestCount"]:
             if key not in session:
-                errors.append(f"session {session_id} is missing key: {key}")
+                errors.append(f"{path} is missing key: {key}")
                 continue
             count = session[key]
             if response_status in {"upcoming", "cancelled", "manual"}:
                 if count is not None:
-                    errors.append(f"{response_status} session {session_id} must use null for {key}")
+                    errors.append(f"{path}.{key} must be null for {response_status} sessions")
             elif count is not None and (type(count) is not int or count < 0):
-                errors.append(f"session {session_id} has invalid {key}")
+                errors.append(f"{path} has invalid {key}")
     weeks = data.get("noPracticeWeeks", [])
     if not isinstance(weeks, list):
         return errors + ["noPracticeWeeks must be an array"]

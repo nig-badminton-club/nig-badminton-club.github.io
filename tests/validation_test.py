@@ -44,6 +44,28 @@ class PublicDataTest(unittest.TestCase):
             with self.subTest(patch=patch):
                 self.assertTrue(validator.validate_public_data({**DATA, **patch}))
 
+    def test_key_pickup_status_is_optional_and_aggregate_only(self):
+        self.assertEqual(validator.validate_public_data(DATA), [])
+        for status in ["confirmed", "pending", "awaiting-assignment", "unassigned", "not-required", "", None]:
+            with self.subTest(status=status):
+                session = {**SESSION, "keyPickupStatus": status}
+                self.assertEqual(validator.validate_public_data({**DATA, "sessions": [session]}), [])
+
+        for status in ["confirmed by fixture@example.invalid", "2026-10-16T14:30:00+09:00",
+                       "https://example.invalid/confirm/fixture", "unknown", False, 12345]:
+            with self.subTest(status=status):
+                session = {**SESSION, "keyPickupStatus": status}
+                errors = validator.validate_public_data({**DATA, "sessions": [session]})
+                self.assertIn("sessions[0].keyPickupStatus", "\n".join(errors))
+                self.assertNotIn(str(status), "\n".join(errors))
+
+    def test_session_errors_locate_the_record_without_printing_its_contents(self):
+        session = {**SESSION, "sessionId": "private-id", "keyPickupStatus": "private-detail",
+                   "private-assignee": "private-name"}
+        errors = validator.validate_public_data({**DATA, "sessions": [SESSION, session]})
+        self.assertIn("sessions[1]", "\n".join(errors))
+        self.assertNotIn("private-", "\n".join(errors))
+
     def test_cancelled_counts_are_null_and_statuses_agree(self):
         data = copy.deepcopy(DATA)
         session = data["sessions"][0]
