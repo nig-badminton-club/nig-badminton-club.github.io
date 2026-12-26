@@ -8,6 +8,26 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 
+class PublicJSONError(ValueError):
+    """A parse error safe to report without exposing keys or values."""
+
+
+def unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise PublicJSONError("duplicate key")
+    return obj
+
+
+def reject_constant(_):
+    raise PublicJSONError("invalid number")
+
+
+def load_public_data(path):
+    return json.loads(path.read_bytes().decode("utf-8"),
+                      object_pairs_hook=unique_object, parse_constant=reject_constant)
+
+
 def validate_public_data(data):
     errors = []
     if not isinstance(data, dict):
@@ -125,8 +145,10 @@ def validate_public_data(data):
             errors.append("Invalid or duplicate no-practice week")
     return errors
 
+
 def main():
     root = Path("docs")
+    public_path = root / "data" / "public.json"
     failures = []
 
     package = json.loads(Path("package.json").read_text())
@@ -145,7 +167,7 @@ def main():
         root / "admin.html",
         root / "join.html",
         root / "privacy.html",
-        root / "data" / "public.json",
+        public_path,
         root / "data" / "config.js",
         root / "assets" / "admin.js",
         root / "assets" / "practice-scene.jpg",
@@ -155,10 +177,15 @@ def main():
             failures.append(f"Missing required file: {path}")
 
     try:
-        public_data = json.loads((root / "data" / "public.json").read_text())
+        public_data = load_public_data(public_path)
+    except PublicJSONError as error:
+        failures.append(f"{public_path} is invalid: {error}")
+    except json.JSONDecodeError as error:
+        failures.append(f"{public_path} is invalid at line {error.lineno}, column {error.colno}")
+    except (OSError, ValueError, RecursionError):
+        failures.append(f"{public_path} is invalid or unreadable")
+    else:
         failures.extend(validate_public_data(public_data))
-    except Exception as error:
-        failures.append(f"docs/data/public.json is invalid: {error}")
 
     config_js = (root / "data" / "config.js").read_text()
     if "NIG_BADMINTON_PUBLIC_JSONP_URL" not in config_js:

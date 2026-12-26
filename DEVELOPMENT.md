@@ -107,8 +107,13 @@ regenerate. Use the HTTP preview rather than opening HTML via `file:`.
 The schedule, attendance and membership pages use the same loading order and
 reject unsuccessful HTTP responses before rendering their JSON bodies.
 
-The entire JSON file is public, including values the schedule hides. Static
-validation limits `keyPickupStatus` to the aggregate states recognized by
+The entire JSON file is public, including values the schedule hides.
+`npm run validate:site` rejects duplicate keys within any object (including
+equivalent JSON escapes) and unquoted `NaN`, `Infinity` and `-Infinity` before
+checking fields. Test these cases through the CLI with temporary raw JSON
+fixtures. Serializing a dictionary would erase duplicates.
+
+Static validation limits `keyPickupStatus` to the aggregate states recognized by
 `keyPickupStatusBlock` in `app.js` (`confirmed`, `pending`, `awaiting-assignment`,
 `unassigned`, `not-required`). The field may also be absent, empty or null.
 Keep assignee details, confirmation times, links and tokens private. Session

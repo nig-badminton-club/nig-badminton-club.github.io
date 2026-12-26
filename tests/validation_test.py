@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,8 @@ DATA = {"clubName": "Fixture club", "venue": {}, "policy": {}, "sessions": [SESS
 
 class PublicDataTest(unittest.TestCase):
     def test_published_payload_and_unknown_counts_are_supported(self):
-        self.assertEqual(validator.validate_public_data(json.loads((ROOT / "docs/data/public.json").read_text())), [])
+        published = validator.load_public_data(ROOT / "docs/data/public.json")
+        self.assertEqual(validator.validate_public_data(published), [])
         data = copy.deepcopy(DATA)
         data["sessions"][0]["attendingCount"] = None
         self.assertEqual(validator.validate_public_data(data), [])
@@ -90,7 +92,8 @@ class PublicDataTest(unittest.TestCase):
             with self.subTest(data_type=type(data).__name__):
                 self.assertTrue(validator.validate_public_data(data))
 
-    def test_entrypoint_checks_fragments_and_preserves_nested_scan_coverage(self):
+    @contextmanager
+    def fixture_site(self):
         with tempfile.TemporaryDirectory(prefix="nig-site-validation-") as directory:
             root = Path(directory)
             docs = root / "docs"
@@ -106,30 +109,62 @@ class PublicDataTest(unittest.TestCase):
             (root / "VERSION").write_text("1.0.0")
             (root / "package.json").write_text('{"version":"1.0.0"}')
             (root / "package-lock.json").write_text('{"version":"1.0.0","packages":{"":{"version":"1.0.0"}}}')
+            yield root
+
+    def check_site(self, root, expected):
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/validate_site.py")],
+                                cwd=root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
+        return result.stdout
+
+    def test_entrypoint_validates_public_json_before_fields(self):
+        session = {**SESSION, "attendingCount": None, "publicNote": "NOTE"}
+        raw = json.dumps({**DATA, "sessions": [session]})
+
+        def with_note(value):
+            return raw.replace('"NOTE"', value)
+
+        with self.fixture_site() as root:
+            path = root / "docs/data/public.json"
+            note = json.dumps('練習 "publicNote": NaN, Infinity, -Infinity', ensure_ascii=False)
+            path.write_text(with_note(note), encoding="utf-8")
+            self.check_site(root, 0)
+
+            cases = [
+                ('{"clubName":"private-value",' + raw[1:], "duplicate key"),
+                (with_note(r'{"private-key":"private-value"}, "public\u004eote":"ok"'), "duplicate key"),
+                (with_note('{"private-key":1,"private-key":2}'), "duplicate key"),
+            ]
+            cases.extend((with_note(token), "invalid number") for token in ("NaN", "Infinity", "-Infinity"))
+            for index, (payload, reason) in enumerate(cases):
+                with self.subTest(case=index, reason=reason):
+                    path.write_text(payload, encoding="utf-8")
+                    output = self.check_site(root, 1)
+                    self.assertIn("docs/data/public.json", output)
+                    self.assertIn(reason, output)
+                    self.assertNotRegex(output, "private-|NaN|Infinity")
+
+    def test_entrypoint_checks_fragments_and_preserves_nested_scan_coverage(self):
+        with self.fixture_site() as root:
+            docs = root / "docs"
             (docs / "privacy.html").write_text('<h2 id="details">Details</h2>')
             for fragment in ["details", "missing"]:
                 (docs / "index.html").write_text(f'<a href="privacy.html#{fragment}">Privacy</a>')
-                result = subprocess.run([sys.executable, str(ROOT / "scripts/validate_site.py")],
-                                        cwd=root, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0 if fragment == "details" else 1, result.stdout + result.stderr)
+                output = self.check_site(root, 0 if fragment == "details" else 1)
                 if fragment == "missing":
-                    self.assertIn("missing local anchor", result.stdout)
+                    self.assertIn("missing local anchor", output)
             (docs / "index.html").write_text('<a href="privacy.html#details">Privacy</a>')
             private_pattern = "spreadsheets" + "/d/"
             for excluded in ["node_modules", ".git", "build"]:
                 target = root / "nested" / excluded / "deeper" / "private.txt"
                 target.parent.mkdir(parents=True)
                 target.write_text(private_pattern)
-            result = subprocess.run([sys.executable, str(ROOT / "scripts/validate_site.py")],
-                                    cwd=root, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.check_site(root, 0)
             target = root / "nested" / "source" / ".private.txt"
             target.parent.mkdir()
             target.write_text(private_pattern)
-            result = subprocess.run([sys.executable, str(ROOT / "scripts/validate_site.py")],
-                                    cwd=root, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn("nested/source/.private.txt", result.stdout)
+            self.assertIn("nested/source/.private.txt", self.check_site(root, 1))
 
     def test_no_practice_weeks_have_valid_nonconflicting_public_ranges(self):
         week = {"weekStart": "2026-10-19", "weekEnd": "2026-10-25", "reason": "no-reservation"}
