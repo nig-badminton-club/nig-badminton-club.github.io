@@ -144,10 +144,20 @@ Static validation limits `keyPickupStatus` to the aggregate states recognized by
 Keep assignee details, confirmation times, links and tokens private. Session
 errors use zero-based array indexes so logs do not expose session IDs.
 
-Open pages use the loaded snapshot until reloaded. The schedule closes links
-for open forms 30 minutes before practice, advances Next Practice at the end,
-and keeps today's cards until midnight in Tokyo. Both the schedule and attendance
-history roll over at Tokyo midnight and catch up when a suspended tab returns.
+Open pages use the loaded snapshot until reloaded. At 17:00 JST on the Thursday
+on or before the practice date, Next Practice and the schedule card display
+`changes-open` for a non-cancelled weekly session published as `open`. They
+reuse the published form link if available. With a usable link, Next Practice
+asks members to submit changes before the JST cutoff if practice goes ahead.
+It uses the watcher's cutoff, or the 30-minute rule if the start time is
+unknown. The card explains that late signups do not count toward the four-member
+minimum or qualify for automatic roles. Closure takes precedence for both
+`open` and `changes-open` starting 30 minutes before practice. The clock never
+decides whether practice goes ahead or changes the published counts.
+
+The schedule advances Next Practice at the end and keeps today's cards until
+midnight in Tokyo. Both the schedule and attendance history roll over at Tokyo
+midnight and catch up when a suspended tab returns.
 The freshness warning appears once the snapshot is older than seven days plus
 15 minutes. To check rollover with a viewer still on the previous calendar day,
 run `TZ=America/Los_Angeles node --test tests/site.test.mjs`.

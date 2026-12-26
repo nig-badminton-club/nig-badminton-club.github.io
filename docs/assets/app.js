@@ -32,15 +32,32 @@
       ? safeHref(session.formUrl) : "";
   }
 
+  function initialDeadline(date) {
+    // At 17:00 JST (08:00 UTC) both calendars have the same weekday.
+    const deadline = new Date(`${date}T17:00:00+09:00`);
+    const daysSinceThursday = (deadline.getUTCDay() - 4 + 7) % 7;
+    return deadline.setUTCDate(deadline.getUTCDate() - daysSinceThursday);
+  }
+
+  function changeCutoff(session) {
+    const start = String(session.time || "").split("-")[0];
+    return Date.parse(`${session.date}T${start}:00+09:00`) - 30 * 60 * 1000;
+  }
+
   function upcomingSessions(sessions, { today, now, checkAt }) {
     return sessions
       .filter((session) => session.date >= today && validDate(session.date))
       .map(session => {
-        if (session.date !== today || !["open", "changes-open"].includes(session.responseStatus)) return session;
-        const start = String(session.time || "").split("-")[0];
-        const cutoff = Date.parse(`${session.date}T${start}:00+09:00`) - 30 * 60 * 1000;
+        if (isCancelled(session) || !["open", "changes-open"].includes(session.responseStatus)) return session;
+        const cutoff = changeCutoff(session);
         checkAt(cutoff);
-        return now >= cutoff ? { ...session, responseStatus: "closed" } : session;
+        if (now >= cutoff) return { ...session, responseStatus: "closed" };
+        if (session.responseStatus === "open") {
+          const deadline = initialDeadline(session.date);
+          checkAt(deadline);
+          if (now >= deadline) return { ...session, responseStatus: "changes-open" };
+        }
+        return session;
       })
       .sort((a, b) => a.date.localeCompare(b.date));
   }
@@ -74,12 +91,29 @@
     return parts.join(" · ");
   }
 
+  function nextChangeNote(session) {
+    const cutoff = changeCutoff(session);
+    if (!Number.isFinite(cutoff)) {
+      return "If practice goes ahead, the form closes 30 minutes before practice. / 開催する場合、出欠フォームは練習開始30分前に閉じます。";
+    }
+    const time = new Date(cutoff).toLocaleString("ja-JP", {
+      timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short",
+    });
+    return `If practice goes ahead, submit changes before ${time} JST. / 開催する場合は、${time}（日本時間）より前に出欠を変更してください。`;
+  }
+
   function renderNextSession(session, groupUrl) {
     const title = document.getElementById("next-session-title");
     const location = document.getElementById("next-session-location");
     const reservation = document.getElementById("next-session-reservation");
+    const changes = document.getElementById("next-session-changes");
     const form = document.getElementById("next-session-form");
     if (!title || !location || !form) return;
+    const formUrl = session && sessionFormUrl(session);
+    if (changes) {
+      changes.textContent = formUrl && session.responseStatus === "changes-open" ? nextChangeNote(session) : "";
+      changes.hidden = !changes.textContent;
+    }
     if (!session) {
       title.textContent = "No upcoming practices scheduled / 今後の練習予定はありません";
       location.textContent = "";
@@ -100,7 +134,7 @@
       reservation.hidden = !reservation.textContent;
     }
     const manual = session.responseStatus === "manual";
-    const href = manual ? safeHref(groupUrl) : sessionFormUrl(session);
+    const href = manual ? safeHref(groupUrl) : formUrl;
     if (href) {
       form.href = href;
       form.removeAttribute("aria-disabled");
@@ -184,7 +218,7 @@
       return "The attendance change window in the form has closed. Please email any later changes to the Google Group. / フォームでの出欠変更受付は終了しました。以降の変更はGoogle Groupへメールしてください。";
     }
     if (session.responseStatus === "changes-open") {
-      return "If practice goes ahead, you can update attendance through the same form until 30 minutes before practice. New signups at or after Thursday 17:00 JST update attendance while the form is open but are not included in automatic role selection. Those members receive an email reminder to reply before the deadline whenever possible. / 開催する場合、練習開始30分前まで同じフォームから出欠を変更できます。木曜17:00以降の新しい参加登録も受付中は出欠に反映しますが、自動担当選出の対象には含めません。回答者本人へ、次回以降はできるだけ締切前に回答していただくよう、ご案内メールを送ります。";
+      return "If practice goes ahead, you can update attendance through the same form until 30 minutes before practice. New signups at or after Thursday 17:00 JST update attendance while the form is open. They do not count toward the four-member minimum and are not included in automatic role selection. Those members receive an email reminder to reply before the deadline whenever possible. / 開催する場合、練習開始30分前まで同じフォームから出欠を変更できます。木曜17:00以降の新しい参加登録も受付中は出欠に反映しますが、開催に必要な部員4名には数えず、自動担当選出の対象にも含めません。回答者本人へ、次回以降はできるだけ締切前に回答していただくよう、ご案内メールを送ります。";
     }
     return "Attendance status is unavailable. Please check the Google Group for updates. / 出欠の受付状況を確認できません。最新の情報はGoogle Groupで確認してください。";
   }

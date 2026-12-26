@@ -312,6 +312,93 @@ test("About distinguishes pending, failed, current and previous member counts", 
   }
 });
 
+test("both attendance actions switch at Thursday 17:00 JST for a New Year's Day practice", async () => {
+  const session = { sessionId: "2027-01-01", date: "2027-01-01", time: "19:00-21:00", status: "scheduled",
+    responseStatus: "open", formUrl: "https://example.test/form", attendingCount: 3, guestCount: 2 };
+  let advance;
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, sessions: [session] }, window => {
+    advance = controlClock(window, "2026-12-31T16:59:59.999+09:00");
+  });
+  const document = dom.window.document;
+  function checkActions(label) {
+    for (const selector of ["#next-session-form", ".is-next .session-form-link"]) {
+      const link = document.querySelector(selector);
+      assert.equal(link.href, session.formUrl);
+      assert.match(link.textContent, label);
+    }
+  }
+  checkActions(/Attendance form.*出欠フォーム/i);
+  const note = document.getElementById("next-session-changes");
+  assert.equal(note.hidden, true);
+  assert.doesNotMatch(document.body.textContent, /New signups/);
+  advance("2026-12-31T08:00:00Z");
+  checkActions(/Update attendance.*出欠を変更/i);
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /If practice goes ahead.*before 2027\/01\/01 18:30 JST/);
+  assert.match(note.textContent, /開催する場合.*2027\/01\/01 18:30（日本時間）より前に/);
+  assert.doesNotMatch(note.textContent, /New signups|four-member|automatic role|4名|自動担当選出/);
+  const details = document.querySelector(".is-next .response-state:not([hidden])").textContent;
+  assert.match(details, /30 minutes before practice.*four-member minimum.*automatic role selection/);
+  assert.match(details, /木曜17:00以降.*4名.*自動担当選出/);
+  assert.match(document.querySelector(".is-next .status").textContent, /Scheduled/);
+  assert.deepEqual([...document.querySelectorAll(".counts strong")].map(node => node.textContent), ["3", "—", "—", "2"]);
+  advance("2027-01-01T18:30:00+09:00", "pageshow");
+  assert.equal(document.querySelector("#next-session-form[href], .session-form-link"), null);
+  assert.equal(note.hidden, true);
+  assert.doesNotMatch(document.body.textContent, /New signups/);
+});
+
+test("a Thursday practice catches up on resume or stale load", async () => {
+  const session = { sessionId: "2026-12-31", date: "2026-12-31", time: "18:15-20:15",
+    responseStatus: "open", formUrl: "https://example.test/form" };
+  const after = "2026-12-31T17:00:00.001+09:00";
+  for (const resume of [true, false]) {
+    let advance;
+    const dom = await renderPage("index.html", "assets/app.js", { ...baseData, sessions: [session] }, window => {
+      advance = controlClock(window, resume ? "2026-12-31T16:59:00+09:00" : after);
+    });
+    const document = dom.window.document;
+    if (resume) {
+      assert.match(document.getElementById("next-session-form").textContent, /Attendance Form/);
+      advance(after, "visibilitychange");
+    }
+    assert.match(document.getElementById("next-session-form").textContent, /Update Attendance/);
+    assert.match(document.querySelector(".session-form-link").textContent, /Update attendance/);
+    assert.match(document.getElementById("next-session-changes").textContent, /2026\/12\/31 17:45 JST/);
+    assert.match(document.querySelector(".is-next .response-state").textContent, /four-member minimum.*automatic role selection/);
+  }
+});
+
+test("Next Practice gives a relative change cutoff when the start time is unknown", async () => {
+  const session = { sessionId: "2027-01-01", date: "2027-01-01", time: "TBD",
+    responseStatus: "changes-open", formUrl: "https://example.test/form" };
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, sessions: [session] }, window => {
+    setTime(window, "2026-12-31T17:00:00+09:00");
+  });
+  const note = dom.window.document.querySelector("#next-session-changes:not([hidden])").textContent;
+  assert.match(note, /If practice goes ahead.*30 minutes.*開催する場合.*30分前/);
+  assert.doesNotMatch(note, /Invalid Date|NaN|JST|New signups/);
+});
+
+test("closure takes precedence at Thursday 17:00 and a missing form stays unavailable", async () => {
+  const sessions = [
+    { sessionId: "2026-12-31", date: "2026-12-31", time: "17:30-19:00", responseStatus: "open", formUrl: "https://example.test/form" },
+    { sessionId: "2027-01-01", date: "2027-01-01", time: "19:00-21:00", responseStatus: "open", formUrl: "" },
+  ];
+  let advance;
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, sessions }, window => {
+    advance = controlClock(window, "2026-12-31T17:00:00+09:00");
+  });
+  const document = dom.window.document;
+  assert.match(document.getElementById("next-session-form").textContent, /closed/);
+  assert.equal(document.querySelector("#next-session-form[href], .session-form-link"), null);
+  assert.match(document.querySelector(".is-next").textContent, /has closed/);
+  advance("2026-12-31T19:00:00+09:00");
+  assert.match(document.getElementById("next-session-form").textContent, /unavailable/);
+  assert.equal(document.querySelector("#next-session-form[href], .session-form-link"), null);
+  assert.equal(document.getElementById("next-session-changes").hidden, true);
+});
+
 test("the schedule closes a stale form link at the advertised Tokyo cutoff", async () => {
   const session = { sessionId: "2026-10-09", date: "2026-10-09", time: "19:00-21:00", status: "scheduled",
     responseStatus: "changes-open", formUrl: "https://example.test/attendance" };
@@ -357,12 +444,18 @@ test("an additional practice directs members to the group without offering the w
   const session = { sessionId: "2099-07-18", date: "2099-07-18", time: "19:00-21:00", status: "scheduled",
     responseStatus: "manual", formUrl: "https://example.test/stale", keyPickupStatus: "pending" };
   const groupUrl = "https://groups.google.com/g/fixture";
-  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, groupUrl, sessions: [session] });
+  const cancelled = { ...session, sessionId: "2099-07-17", date: "2099-07-17", status: "cancelled", responseStatus: "open" };
+  const dom = await renderPage("index.html", "assets/app.js", { ...baseData, groupUrl, sessions: [cancelled, session] }, window => {
+    setTime(window, "2099-07-16T17:00:00+09:00");
+  });
   const document = dom.window.document;
   assert.equal(document.getElementById("next-session-form").href, groupUrl);
   assert.equal(document.getElementById("next-session-form").hasAttribute("data-analytics-event"), false);
   assert.match(document.getElementById("next-session-form").textContent, /Google Group/);
-  const card = document.querySelector(".session-card");
+  assert.match(document.querySelector(".session-card").textContent, /Cancelled/);
+  assert.equal(document.querySelector(".session-form-link"), null);
+  assert.doesNotMatch(document.body.textContent, /New signups/);
+  const card = document.querySelector(".is-next");
   assert.match(card.textContent, /追加練習の出欠/);
   assert.equal(card.querySelector(".counts, .session-form-link, .key-pickup-status"), null);
 });
