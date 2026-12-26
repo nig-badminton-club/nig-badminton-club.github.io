@@ -23,6 +23,21 @@ body {
   line-height: 1.5;
 }
 
+.skip-link:not(:focus) {
+  position: absolute;
+  transform: translateY(-100%);
+}
+
+.skip-link:focus {
+  display: block;
+  padding: 10px;
+  background: var(--green);
+  color: white;
+  font-weight: 700;
+  text-align: center;
+  outline-offset: -5px;
+}
+
 .site-header {
   min-height: 240px;
   display: flex;
@@ -36,10 +51,13 @@ body {
 }
 
 .header-copy {
+  width: 100%;
   padding: clamp(28px, 6vw, 72px);
   display: flex;
   flex-direction: column;
   justify-content: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .site-nav {
@@ -92,7 +110,7 @@ p {
 h1 {
   margin-bottom: 10px;
   font-size: 3.4rem;
-  line-height: 1.05;
+  line-height: 1.15;
 }
 
 h2 {
@@ -103,12 +121,19 @@ h2 {
 .generated-at {
   margin: 0;
   color: #d8efe9;
+  text-wrap: pretty;
 }
 
 main {
   width: min(1120px, calc(100% - 32px));
   margin: 0 auto;
   padding: 28px 0 48px;
+  scroll-margin-top: 8px;
+}
+
+main:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 4px;
 }
 
 .next-session {
@@ -880,9 +905,68 @@ footer {
   text-align: center;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 76rem) {
+  .header-copy {
+    padding: 24px;
+  }
+
   h1 {
-    font-size: 2rem;
+    display: grid;
+    font-size: clamp(2rem, 6vw, 3.4rem);
+    text-wrap: balance;
+  }
+
+  .site-header .separator {
+    display: none;
+  }
+
+  .site-nav {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .site-nav a {
+    display: grid;
+    align-content: center;
+    min-height: 48px;
+    padding: 3px 2px;
+    border-radius: 6px;
+    background: rgb(255 255 255 / 7%);
+    font-size: 0.9375rem;
+    line-height: 1.3;
+    text-align: center;
+  }
+}
+
+@media (max-width: 760px) {
+  .header-copy {
+    padding: 16px;
+  }
+
+  .eyebrow {
+    margin-bottom: 4px;
+    color: #f0b34e;
+    font-size: 0.75rem;
+  }
+
+  h1 {
+    margin-bottom: 6px;
+    font-size: clamp(1.625rem, 8vw, 2rem);
+  }
+
+  .compact-header h1 {
+    font-size: clamp(1.25rem, 6.25vw, 2rem);
+  }
+
+  .generated-at {
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .site-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 12px;
   }
 
   h2 {
@@ -981,5 +1065,11 @@ footer {
 
   .cancelled-table {
     min-width: 0;
+  }
+}
+
+@media (max-width: 32rem) {
+  .site-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

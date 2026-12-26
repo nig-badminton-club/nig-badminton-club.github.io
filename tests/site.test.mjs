@@ -733,7 +733,7 @@ test("public HTML does not expose administrator account IDs", () => {
   assert.doesNotMatch(html, /kenji\.fukushima|nyamatan/);
 });
 
-test("rendered public pages have no detectable structural accessibility violations", async () => {
+test("rendered public pages can skip navigation and have no detectable structural accessibility violations", async () => {
   const data = structuredClone(baseData);
   data.generatedAt = new Date().toISOString();
   const pages = [
@@ -749,13 +749,23 @@ test("rendered public pages have no detectable structural accessibility violatio
   for (const [htmlPath, scriptPath] of pages) {
     const dom = await renderPage(htmlPath, scriptPath, data);
     try {
+      const { document } = dom.window;
       dom.window.eval(axe.source);
-      const results = await dom.window.axe.run(dom.window.document, {
+      const results = await dom.window.axe.run(document, {
         resultTypes: ["violations"],
         rules: { "color-contrast": { enabled: false } },
       });
       assert.equal(results.violations.length, 0,
         `${htmlPath}: ${results.violations.map(v => `${v.id} (${v.nodes.length})`).join(", ")}`);
+
+      const firstLink = document.links[0];
+      const main = document.querySelector("main");
+      assert.ok(main?.id, htmlPath);
+      assert.equal(firstLink.tabIndex, 0, htmlPath);
+      assert.equal(firstLink.getAttribute("href"), `#${main.id}`, htmlPath);
+      assert.equal(main.tabIndex, -1, htmlPath);
+      main.focus();
+      assert.equal(document.activeElement, main, htmlPath);
     } finally { close(dom); }
   }
 });
