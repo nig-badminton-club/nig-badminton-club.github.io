@@ -122,6 +122,7 @@
         reservation.hidden = true;
       }
       form.removeAttribute("href");
+      form.setAttribute("role", "link");
       form.setAttribute("aria-disabled", "true");
       form.tabIndex = -1;
       form.textContent = "Attendance Form / 出欠フォーム";
@@ -137,6 +138,7 @@
     const href = manual ? safeHref(groupUrl) : formUrl;
     if (href) {
       form.href = href;
+      form.removeAttribute("role");
       form.removeAttribute("aria-disabled");
       form.removeAttribute("tabindex");
       if (manual) {
@@ -150,6 +152,7 @@
         : "Attendance Form / 出欠フォーム";
     } else {
       form.removeAttribute("href");
+      form.setAttribute("role", "link");
       form.setAttribute("aria-disabled", "true");
       form.tabIndex = -1;
       const labels = {

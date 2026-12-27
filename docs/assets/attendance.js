@@ -185,6 +185,7 @@
     if (!link) return;
     if (!points.length) {
       link.removeAttribute("href");
+      link.setAttribute("role", "link");
       link.setAttribute("aria-disabled", "true");
       link.tabIndex = -1;
       return;
@@ -196,6 +197,7 @@
     const tsv = `\uFEFF${rows.map((row) => row.join("\t")).join("\r\n")}\r\n`;
     link.href = `data:text/tab-separated-values;charset=utf-8,${encodeURIComponent(tsv)}`;
     link.download = "nig-badminton-attendance.tsv";
+    link.removeAttribute("role");
     link.removeAttribute("aria-disabled");
     link.removeAttribute("tabindex");
   }

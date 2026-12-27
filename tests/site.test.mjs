@@ -407,7 +407,10 @@ test("the schedule closes a stale form link at the advertised Tokyo cutoff", asy
       setTime(window, `2026-10-09T${time}+09:00`);
     });
     const document = dom.window.document;
-    assert.equal(document.querySelector("#next-session-form").hasAttribute("href"), open);
+    const form = document.querySelector("#next-session-form");
+    assert.equal(form.hasAttribute("href"), open);
+    assert.equal(form.getAttribute("role"), open ? null : "link");
+    assert.equal(form.getAttribute("aria-disabled"), open ? null : "true");
     assert.equal(Boolean(document.querySelector(".session-form-link")), open);
   }
 });
@@ -624,6 +627,8 @@ test("attendance trends combine attending members and guests across yearly serie
   assert.match(rows[1].textContent, /9/);
   const download = document.getElementById("attendance-download");
   assert.equal(download.getAttribute("download"), "nig-badminton-attendance.tsv");
+  assert.equal(download.hasAttribute("role"), false);
+  assert.equal(download.hasAttribute("aria-disabled"), false);
   const tsv = decodeURIComponent(download.href.split(",")[1]);
   assert.match(tsv, /date\tattending_count\tguest_count\ttotal_participants/);
   assert.match(tsv, /2025-07-11\t8\t1\t9/);
@@ -999,6 +1004,7 @@ test("a confirmed no-practice week can stand alone across a year boundary, and i
   const dom = await renderPage("attendance.html", "assets/attendance.js", { ...baseData, sessions: [], noPracticeWeeks: [week] }, configure);
   assert.equal(dom.window.document.getElementById("attendance-figure").hidden, false);
   assert.equal(dom.window.document.getElementById("recorded-session-count").textContent, "0");
+  assert.equal(dom.window.document.getElementById("attendance-download").getAttribute("role"), "link");
   assert.equal(dom.window.document.getElementById("attendance-download").getAttribute("aria-disabled"), "true");
   assert.match(dom.window.document.getElementById("cancelled-records-body").textContent, /2026\/12\/28.*2027\/1\/3/s);
   for (const invalid of [null, {}, [week, week], [{ ...week, weekEnd: "2027-01-04" }], [{ ...week, reason: "<img src=x>" }]]) {
@@ -1057,6 +1063,8 @@ test("membership form opens as a separate signed-in Google flow", async () => {
   const data = structuredClone(baseData);
   const dom = await renderPage("join.html", "assets/join.js", data);
   const link = dom.window.document.getElementById("membership-form-link");
+  assert.equal(link.hasAttribute("role"), false);
+  assert.equal(link.hasAttribute("aria-disabled"), false);
   assert.equal(link.target, "_blank");
   assert.match(link.href, /^https:\/\/docs\.google\.com\/forms\//);
   assert.equal(dom.window.document.querySelector(".embedded-form-wrap"), null);
@@ -1090,14 +1098,31 @@ test("both languages show two renewal steps, the same deadline in Japan time and
   }
 });
 
+test("admin link uses native semantics once a destination is configured", async () => {
+  const admin = await renderPage("admin.html", "assets/admin.js", baseData, window => {
+    window.NIG_BADMINTON_ADMIN_URL = "https://example.test/console";
+  });
+  const link = admin.window.document.getElementById("admin-console-link");
+  assert.equal(link.href, "https://example.test/console?page=admin");
+  assert.equal(link.hasAttribute("role"), false);
+  assert.equal(link.hasAttribute("aria-disabled"), false);
+});
+
 test("admin and membership links reject unsafe URLs and remain unavailable without a valid destination", async () => {
   for (const url of ["javascript:alert(1)", "data:text/html,<script>alert(1)</script>", ""]) {
     const admin = await renderPage("admin.html", "assets/admin.js", baseData, window => {
       window.NIG_BADMINTON_ADMIN_URL = url;
     });
-    assert.equal(admin.window.document.getElementById("admin-console-link").hasAttribute("href"), false);
     const join = await renderPage("join.html", "assets/join.js", { ...baseData, membership: { formUrl: url } });
-    assert.equal(join.window.document.getElementById("membership-form-link").hasAttribute("href"), false);
+    for (const link of [
+      admin.window.document.getElementById("admin-console-link"),
+      join.window.document.getElementById("membership-form-link"),
+    ]) {
+      assert.equal(link.hasAttribute("href"), false);
+      assert.equal(link.getAttribute("role"), "link");
+      assert.equal(link.getAttribute("aria-disabled"), "true");
+      assert.equal(link.tabIndex, -1);
+    }
     assert.match(join.window.document.getElementById("membership-status").textContent, /being prepared/);
     assert.equal(join.window.document.querySelector("#membership-status button"), null);
   }
