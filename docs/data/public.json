@@ -21,13 +21,13 @@
     "status": "ok",
     "groupEmail": "nig.badminton-club@nig.ac.jp",
     "internalDomain": "nig.ac.jp",
-    "updatedAt": "2026-12-27T06:22:32+09:00",
-    "lastSuccessAt": "2026-12-27T06:22:32+09:00",
+    "updatedAt": "2026-12-28T06:22:32+09:00",
+    "lastSuccessAt": "2026-12-28T06:22:32+09:00",
     "totalCount": 41,
     "nigCount": 37,
     "externalCount": 4
   },
-  "generatedAt": "2026-12-27T06:22:39+09:00",
+  "generatedAt": "2026-12-28T06:22:38+09:00",
   "sessions": [
     {
       "sessionId": "2026-07-17",
@@ -574,6 +574,11 @@
     {
       "weekStart": "2026-10-19",
       "weekEnd": "2026-10-25",
+      "reason": "no-reservation"
+    },
+    {
+      "weekStart": "2026-12-28",
+      "weekEnd": "2027-01-03",
       "reason": "no-reservation"
     }
   ],
