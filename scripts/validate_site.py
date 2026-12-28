@@ -5,7 +5,68 @@ import sys
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, urlparse, urlsplit
+
+
+DNS_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+DOMAIN = rf"{DNS_LABEL}(?:\.{DNS_LABEL})+"
+
+
+class PublicJSONError(ValueError):
+    """A parse error safe to report without exposing keys or values."""
+
+
+def unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise PublicJSONError("duplicate key")
+    return obj
+
+
+def reject_constant(_):
+    raise PublicJSONError("invalid number")
+
+
+def load_public_data(path):
+    return json.loads(path.read_bytes().decode("utf-8"),
+                      object_pairs_hook=unique_object, parse_constant=reject_constant)
+
+
+def valid_form_url(value):
+    if value == "":
+        return True
+    if not isinstance(value, str) or re.search(r'[\s\x00-\x1f\x7f<>"\\]', value):
+        return False
+    try:
+        url = urlsplit(value)
+        host = (url.hostname or "").encode("idna").decode("ascii").lower().rstrip(".")
+        _ = url.port  # Access validates the port number.
+    except ValueError:
+        return False
+    if url.scheme not in ("http", "https") or url.username is not None:
+        return False
+    # urlsplit strips the brackets from IP literals, including IPvFuture.
+    if "[" in url.netloc or len(host) > 253 or not re.fullmatch(DOMAIN, host):
+        return False
+
+    # Split before decoding so a prefilled answer cannot introduce parameters.
+    for params in (url.query, re.sub(r"[?#]", "&", url.fragment)):
+        for name, answer in parse_qsl(params, keep_blank_values=True):
+            name = name.lower()
+            if name == "edit2" or (name == "action" and answer.lower() == "confirmkeypickup"):
+                return False
+
+    if host in ("docs.google.com", "forms.google.com"):
+        prefix = rf"(?:/u/\d+|/a/{DOMAIN})?"
+        forms = rf"/forms{prefix}"
+        if host == "forms.google.com":
+            forms = rf"(?:{forms})?"
+        respondent = rf"{prefix}{forms}/d/(?:e/)?[\w-]+/viewform/?"
+        return re.fullmatch(respondent, url.path, re.ASCII | re.IGNORECASE) is not None
+    if host in ("forms.gle", "goo.gl"):
+        prefix = "/forms" if host == "goo.gl" else ""
+        return re.fullmatch(prefix + r"/[\w-]+/?", url.path, re.ASCII) is not None
+    return not ("." + host).endswith((".google.com", ".googleusercontent.com", ".forms.gle", ".goo.gl"))
 
 
 def validate_public_data(data):
@@ -40,6 +101,8 @@ def validate_public_data(data):
                 valid = isinstance(value, list) and all(isinstance(item, str) for item in value)
             elif section == "memberStats" and key.endswith("Count"):
                 valid = value is None or (type(value) is int and value >= 0)
+            elif section == "membership" and key == "formUrl":
+                valid = valid_form_url(value)
             else:
                 valid = isinstance(value, str)
             if not valid:
@@ -53,50 +116,59 @@ def validate_public_data(data):
         "unansweredCount", "guestCount", "roleStatus", "keyPickupStatus",
         "publicNote", "formUrl",
     }
+    pickup_statuses = ("confirmed", "pending", "awaiting-assignment", "unassigned", "not-required")
     seen = set()
-    for session in sessions:
+    for index, session in enumerate(sessions):
+        path = f"sessions[{index}]"
         if not isinstance(session, dict):
-            errors.append("Each session must be an object")
+            errors.append(f"{path} must be an object")
             continue
         session_id = session.get("sessionId")
         if not isinstance(session_id, str) or not session_id or session_id in seen:
-            errors.append("Session IDs must be nonempty unique strings")
+            errors.append(f"{path}.sessionId must be a nonempty unique string")
         else:
             seen.add(session_id)
         if set(session) - public_fields:
-            errors.append(f"session {session_id} contains unapproved public fields")
+            errors.append(f"{path} contains unapproved public fields")
+        if "formUrl" in session and not valid_form_url(session["formUrl"]):
+            errors.append(f"Invalid public value for {path}.formUrl")
         if any(isinstance(value, (list, dict)) for value in session.values()):
-            errors.append("Session fields must contain scalar values")
+            errors.append(f"{path} fields must contain scalar values")
             continue
+        for key in ("time", "location", "reservationTime", "reservationStatus", "publicNote"):
+            if key in session and not isinstance(session[key], str):
+                errors.append(f"{path}.{key} must be a string")
         value = session.get("date")
         try:
             if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
                 raise ValueError()
             date.fromisoformat(value)
         except ValueError:
-            errors.append(f"session {session_id} has an invalid practice date")
+            errors.append(f"{path} has an invalid practice date")
         status = session.get("status")
         response_status = session.get("responseStatus")
         if status not in {"scheduled", "tentative", "cancelled"}:
-            errors.append(f"session {session_id} has invalid status")
+            errors.append(f"{path} has invalid status")
         if response_status not in {"open", "changes-open", "closed", "upcoming", "cancelled", "unavailable", "manual"}:
-            errors.append(f"session {session_id} has invalid responseStatus")
+            errors.append(f"{path} has invalid responseStatus")
         if response_status == "manual" and session.get("formUrl") != "":
-            errors.append(f"manual session {session_id} must have an empty formUrl")
+            errors.append(f"{path}.formUrl must be empty for manual sessions")
         if (status == "cancelled") != (response_status == "cancelled"):
-            errors.append(f"session {session_id} has inconsistent cancellation status")
+            errors.append(f"{path} has inconsistent cancellation status")
         if session.get("roleStatus") not in {"pending", "assigned", "unassigned"}:
-            errors.append(f"session {session_id} has invalid roleStatus")
+            errors.append(f"{path} has invalid roleStatus")
+        if session.get("keyPickupStatus") not in (None, "", *pickup_statuses):
+            errors.append(f"{path}.keyPickupStatus must be one of {', '.join(pickup_statuses)}, empty or null")
         for key in ["attendingCount", "absentCount", "unansweredCount", "guestCount"]:
             if key not in session:
-                errors.append(f"session {session_id} is missing key: {key}")
+                errors.append(f"{path} is missing key: {key}")
                 continue
             count = session[key]
             if response_status in {"upcoming", "cancelled", "manual"}:
                 if count is not None:
-                    errors.append(f"{response_status} session {session_id} must use null for {key}")
+                    errors.append(f"{path}.{key} must be null for {response_status} sessions")
             elif count is not None and (type(count) is not int or count < 0):
-                errors.append(f"session {session_id} has invalid {key}")
+                errors.append(f"{path} has invalid {key}")
     weeks = data.get("noPracticeWeeks", [])
     if not isinstance(weeks, list):
         return errors + ["noPracticeWeeks must be an array"]
@@ -121,8 +193,10 @@ def validate_public_data(data):
             errors.append("Invalid or duplicate no-practice week")
     return errors
 
+
 def main():
     root = Path("docs")
+    public_path = root / "data" / "public.json"
     failures = []
 
     package = json.loads(Path("package.json").read_text())
@@ -141,7 +215,7 @@ def main():
         root / "admin.html",
         root / "join.html",
         root / "privacy.html",
-        root / "data" / "public.json",
+        public_path,
         root / "data" / "config.js",
         root / "assets" / "admin.js",
         root / "assets" / "practice-scene.jpg",
@@ -151,10 +225,15 @@ def main():
             failures.append(f"Missing required file: {path}")
 
     try:
-        public_data = json.loads((root / "data" / "public.json").read_text())
+        public_data = load_public_data(public_path)
+    except PublicJSONError as error:
+        failures.append(f"{public_path} is invalid: {error}")
+    except json.JSONDecodeError as error:
+        failures.append(f"{public_path} is invalid at line {error.lineno}, column {error.colno}")
+    except (OSError, ValueError, RecursionError):
+        failures.append(f"{public_path} is invalid or unreadable")
+    else:
         failures.extend(validate_public_data(public_data))
-    except Exception as error:
-        failures.append(f"docs/data/public.json is invalid: {error}")
 
     config_js = (root / "data" / "config.js").read_text()
     if "NIG_BADMINTON_PUBLIC_JSONP_URL" not in config_js:
@@ -179,7 +258,9 @@ def main():
             text = path.read_text(errors="ignore")
             for pattern in forbidden_patterns:
                 if re.search(pattern, text, re.IGNORECASE):
-                    failures.append(f"Forbidden public pattern {pattern!r} found in {path}")
+                    # A literal pattern can reveal a key from the payload.
+                    detail = "" if path == public_path else f" {pattern!r}"
+                    failures.append(f"Forbidden public pattern{detail} found in {path}")
 
     class LinkParser(HTMLParser):
         def __init__(self):

@@ -14,26 +14,27 @@
     <title>Admin / 管理者用 | NIG Badminton Club / 遺伝研バドミントン部</title>
     <meta name="description" content="Secure access to administrative tools for NIG Badminton Club. / 遺伝研バドミントン部の管理ツールへ安全にアクセスするためのページ。">
     <link rel="icon" href="favicon.svg?v=20261021-1" type="image/svg+xml">
-    <link rel="stylesheet" href="assets/styles.css?v=20261201-1">
+    <link rel="stylesheet" href="assets/styles.css?v=20261227-3">
   </head>
   <body>
+    <a class="skip-link" href="#main"><span lang="en">Skip to main content</span> / 本文へ移動</a>
     <header class="site-header compact-header">
       <div class="header-copy">
         <p class="eyebrow">Admin / 管理者用</p>
-        <h1>Admin Console / 管理画面</h1>
+        <h1><span lang="en">Admin Console</span> <span class="separator">/</span> 管理画面</h1>
         <p class="generated-at">Secure tools for authorized club administrators / 許可された部管理者向けの運用ツール</p>
         <nav class="site-nav" aria-label="Site navigation / サイトナビゲーション">
-          <a href="index.html">Schedule / 練習予定</a>
-          <a href="attendance.html">Attendance / 参加者数の推移</a>
-          <a href="about.html">About / 部について</a>
-          <a href="workflow.html">Workflow / 運用フロー</a>
-          <a href="role-assignment.html">Roles / 担当選出</a>
-          <a href="join.html">Join or Leave / 入退会</a>
+          <a href="index.html"><span lang="en">Schedule</span> <span class="separator">/</span> 練習予定</a>
+          <a href="attendance.html"><span lang="en">Attendance</span> <span class="separator">/</span> 参加者数の推移</a>
+          <a href="about.html"><span lang="en">About</span> <span class="separator">/</span> 部について</a>
+          <a href="workflow.html"><span lang="en">Workflow</span> <span class="separator">/</span> 運用フロー</a>
+          <a href="role-assignment.html"><span lang="en">Roles</span> <span class="separator">/</span> 担当選出</a>
+          <a href="join.html"><span lang="en">Join or Leave</span> <span class="separator">/</span> 入退会</a>
         </nav>
       </div>
     </header>
 
-    <main>
+    <main id="main" tabindex="-1">
       <section class="workflow-section" aria-labelledby="admin-title">
         <div class="section-heading">
           <div>
@@ -43,7 +44,7 @@
         </div>
         <p class="muted">Anyone can view this entry page, but the Apps Script admin console opens only after Google sign-in and verification against the administrator allowlist. Links to the private spreadsheet, schedule-management instructions, system status, and authorized account IDs appear only inside the protected console. / この入口ページは誰でも閲覧できますが、Apps Scriptの管理画面は、Googleログイン後に管理者許可リストの確認を通過した方だけが開けます。非公開スプレッドシートへのリンク、予定管理の手順、システム状態、許可済みアカウントIDは、保護された管理画面内にのみ表示されます。</p>
         <p id="admin-status" class="form-status" role="status">Loading the admin console link... / 管理画面へのリンクを読み込んでいます...</p>
-        <a id="admin-console-link" class="primary-action" aria-disabled="true">Open Admin Console / 管理画面を開く</a>
+        <a id="admin-console-link" class="primary-action" role="link" aria-disabled="true">Open Admin Console / 管理画面を開く</a>
       </section>
 
       <section class="workflow-section" aria-labelledby="scope-title">
@@ -72,6 +73,6 @@
     </footer>
 
     <script src="data/config.js"></script>
-    <script src="assets/admin.js?v=20260710-2"></script>
+    <script src="assets/admin.js?v=20261227-4"></script>
   </body>
 </html>

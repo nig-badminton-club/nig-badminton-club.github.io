@@ -26,6 +26,7 @@
   }
 
   link.href = adminUrl;
+  link.removeAttribute("role");
   link.removeAttribute("aria-disabled");
   link.removeAttribute("tabindex");
   status.textContent = "When prompted, sign in with an authorized Google account. / 画面の案内に従い、許可されたGoogleアカウントでログインしてください。";

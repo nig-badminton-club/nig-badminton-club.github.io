@@ -1,5 +1,5 @@
 (function () {
-  const { loadData, validateData, safeHref, escapeHtml, getTodayKey, isCancelled, formatDateTime, renderUpdateInfo } = window.NigBadmintonPublic;
+  const { loadData, renderLoadError, validateData, safeHref, escapeHtml, watchTokyoDay, isCancelled, formatDateTime, renderUpdateInfo } = window.NigBadmintonPublic;
   let practiceDateFormatter;
 
   function formatDate(dateString) {
@@ -11,12 +11,12 @@
     return practiceDateFormatter.format(date);
   }
 
-  function findNextSession(sessions) {
-    const now = Date.now();
+  function findNextSession(sessions, { now, checkAt }) {
     return sessions.find((session) => {
       if (isCancelled(session)) return false;
       const end = /^\d{2}:\d{2}-(\d{2}:\d{2})$/.exec(String(session.time || ""));
       const endedAt = end ? new Date(`${session.date}T${end[1]}:00+09:00`).getTime() : NaN;
+      checkAt(endedAt);
       return !Number.isFinite(endedAt) || endedAt > now;
     }) || null;
   }
@@ -32,16 +32,32 @@
       ? safeHref(session.formUrl) : "";
   }
 
-  function upcomingSessions(sessions) {
-    const todayKey = getTodayKey();
-    const now = Date.now();
+  function initialDeadline(date) {
+    // At 17:00 JST (08:00 UTC) both calendars have the same weekday.
+    const deadline = new Date(`${date}T17:00:00+09:00`);
+    const daysSinceThursday = (deadline.getUTCDay() - 4 + 7) % 7;
+    return deadline.setUTCDate(deadline.getUTCDate() - daysSinceThursday);
+  }
+
+  function changeCutoff(session) {
+    const start = String(session.time || "").split("-")[0];
+    return Date.parse(`${session.date}T${start}:00+09:00`) - 30 * 60 * 1000;
+  }
+
+  function upcomingSessions(sessions, { today, now, checkAt }) {
     return sessions
-      .filter((session) => session.date >= todayKey && validDate(session.date))
+      .filter((session) => session.date >= today && validDate(session.date))
       .map(session => {
-        if (session.date !== todayKey || !["open", "changes-open"].includes(session.responseStatus)) return session;
-        const start = String(session.time || "").split("-")[0];
-        const cutoff = Date.parse(`${session.date}T${start}:00+09:00`) - 30 * 60 * 1000;
-        return now >= cutoff ? { ...session, responseStatus: "closed" } : session;
+        if (isCancelled(session) || !["open", "changes-open"].includes(session.responseStatus)) return session;
+        const cutoff = changeCutoff(session);
+        checkAt(cutoff);
+        if (now >= cutoff) return { ...session, responseStatus: "closed" };
+        if (session.responseStatus === "open") {
+          const deadline = initialDeadline(session.date);
+          checkAt(deadline);
+          if (now >= deadline) return { ...session, responseStatus: "changes-open" };
+        }
+        return session;
       })
       .sort((a, b) => a.date.localeCompare(b.date));
   }
@@ -75,12 +91,29 @@
     return parts.join(" · ");
   }
 
+  function nextChangeNote(session) {
+    const cutoff = changeCutoff(session);
+    if (!Number.isFinite(cutoff)) {
+      return "If practice goes ahead, the form closes 30 minutes before practice. / 開催する場合、出欠フォームは練習開始30分前に閉じます。";
+    }
+    const time = new Date(cutoff).toLocaleString("ja-JP", {
+      timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short",
+    });
+    return `If practice goes ahead, submit changes before ${time} JST. / 開催する場合は、${time}（日本時間）より前に出欠を変更してください。`;
+  }
+
   function renderNextSession(session, groupUrl) {
     const title = document.getElementById("next-session-title");
     const location = document.getElementById("next-session-location");
     const reservation = document.getElementById("next-session-reservation");
+    const changes = document.getElementById("next-session-changes");
     const form = document.getElementById("next-session-form");
     if (!title || !location || !form) return;
+    const formUrl = session && sessionFormUrl(session);
+    if (changes) {
+      changes.textContent = formUrl && session.responseStatus === "changes-open" ? nextChangeNote(session) : "";
+      changes.hidden = !changes.textContent;
+    }
     if (!session) {
       title.textContent = "No upcoming practices scheduled / 今後の練習予定はありません";
       location.textContent = "";
@@ -89,6 +122,7 @@
         reservation.hidden = true;
       }
       form.removeAttribute("href");
+      form.setAttribute("role", "link");
       form.setAttribute("aria-disabled", "true");
       form.tabIndex = -1;
       form.textContent = "Attendance Form / 出欠フォーム";
@@ -101,9 +135,10 @@
       reservation.hidden = !reservation.textContent;
     }
     const manual = session.responseStatus === "manual";
-    const href = manual ? safeHref(groupUrl) : sessionFormUrl(session);
+    const href = manual ? safeHref(groupUrl) : formUrl;
     if (href) {
       form.href = href;
+      form.removeAttribute("role");
       form.removeAttribute("aria-disabled");
       form.removeAttribute("tabindex");
       if (manual) {
@@ -111,11 +146,13 @@
         form.textContent = "Open the Google Group / Google Groupの案内を開く";
         return;
       }
+      form.dataset.analyticsEvent = "attendance_form_click";
       form.textContent = session.responseStatus === "changes-open"
         ? "Update Attendance / 出欠を変更"
         : "Attendance Form / 出欠フォーム";
     } else {
       form.removeAttribute("href");
+      form.setAttribute("role", "link");
       form.setAttribute("aria-disabled", "true");
       form.tabIndex = -1;
       const labels = {
@@ -161,13 +198,15 @@
       countBlock(stats && stats.externalCount, "External members / 遺伝研外メンバー"),
     ].join("");
 
-    if (!stats || !stats.lastSuccessAt) {
-      detail.textContent = "Member counts will appear after Google Groups access is authorized. / Google Groupsへのアクセス承認後に部員数を表示します。";
+    if (stats.status === "unavailable") {
+      detail.textContent = stats.lastSuccessAt
+        ? `The latest update failed. Showing previous counts. / 更新に失敗したため、前回の部員数を表示しています。 Last successful update / 最後に更新できた日時: ${formatDateTime(stats.lastSuccessAt)}`
+        : "The member count update failed. / 部員数の更新に失敗しました。";
       return;
     }
-    detail.textContent = stats.status === "ok"
+    detail.textContent = stats.lastSuccessAt
       ? `Last updated / 最終更新: ${formatDateTime(stats.lastSuccessAt)}`
-      : `Last successful update / 最後に更新できた日時: ${formatDateTime(stats.lastSuccessAt)}`;
+      : "Member counts are pending. / 部員数は未集計です。";
   }
 
   function responseStateText(session) {
@@ -182,7 +221,7 @@
       return "The attendance change window in the form has closed. Please email any later changes to the Google Group. / フォームでの出欠変更受付は終了しました。以降の変更はGoogle Groupへメールしてください。";
     }
     if (session.responseStatus === "changes-open") {
-      return "You can still update your attendance through the same form until 30 minutes before practice. A response indicating attendance that is submitted after Thursday 17:00 is added to the attendance list but is not included in automatic role selection. The respondent receives a reminder to reply before the deadline whenever possible. / 練習開始30分前までは同じフォームから出欠を変更できます。木曜17:00以降の新しい参加登録も出欠には反映しますが、自動担当選出の対象には含めません。回答者本人へ、次回以降はできるだけ締切前に回答していただくよう、ご案内メールを送ります。";
+      return "If practice goes ahead, you can update attendance through the same form until 30 minutes before practice. New signups at or after Thursday 17:00 JST update attendance while the form is open. They do not count toward the four-member minimum and are not included in automatic role selection. Those members receive an email reminder to reply before the deadline whenever possible. / 開催する場合、練習開始30分前まで同じフォームから出欠を変更できます。木曜17:00以降の新しい参加登録も受付中は出欠に反映しますが、開催に必要な部員4名には数えず、自動担当選出の対象にも含めません。回答者本人へ、次回以降はできるだけ締切前に回答していただくよう、ご案内メールを送ります。";
     }
     return "Attendance status is unavailable. Please check the Google Group for updates. / 出欠の受付状況を確認できません。最新の情報はGoogle Groupで確認してください。";
   }
@@ -330,15 +369,17 @@
   loadData()
     .then((data) => {
       validateData(data);
-      renderMeta(data);
       renderUpdateInfo(data);
       renderMemberStats(data.memberStats || {});
-      renderPolicy(data.policy || {});
       if (document.getElementById("session-list") || document.getElementById("next-session-title")) {
-        const sessions = upcomingSessions(data.sessions);
-        const nextSession = findNextSession(sessions);
-        renderNextSession(nextSession, data.groupUrl);
-        renderSessions(sessions, nextSession);
+        renderMeta(data);
+        renderPolicy(data.policy || {});
+        watchTokyoDay(clock => {
+          const sessions = upcomingSessions(data.sessions, clock);
+          const nextSession = findNextSession(sessions, clock);
+          renderNextSession(nextSession, data.groupUrl);
+          renderSessions(sessions, nextSession);
+        });
       }
     })
     .catch((error) => {
@@ -349,10 +390,8 @@
       if (detail) detail.textContent = "Member counts are unavailable. / 部員数を読み込めません。";
       const sessions = document.getElementById("session-list");
       if (sessions) sessions.innerHTML = `<p class="muted">The practice schedule could not be loaded. / 練習予定を読み込めませんでした。</p>`;
-      const banner = document.getElementById("data-health");
-      if (banner) {
-        banner.hidden = false;
-        banner.textContent = "The website data could not be loaded. Please try again later. / サイトのデータを読み込めませんでした。時間をおいて再度お試しください。";
-      }
+      const policy = document.getElementById("policy-content");
+      if (policy) policy.textContent = "Participation information could not be loaded. / 参加案内を読み込めませんでした。";
+      renderLoadError(document.getElementById("data-health"), "The website data could not be loaded. / サイトのデータを読み込めませんでした。");
     });
 })();

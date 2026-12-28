@@ -62,7 +62,9 @@ fall back only on transport failure. Successful malformed responses still fail
 validation. About skips schedule filtering/sorting and practice-date formatter
 creation; its photograph reserves its dimensions and loads lazily. Chart hover
 work runs at most once per animation frame, uses the latest pointer position and
-keeps tooltip DOM when the selected point is unchanged. Taps remain immediate.
+keeps tooltip DOM when the selected point is unchanged. Details taller than the
+canvas appear between it and the caption. Taps select immediately unless these
+details are open, when selection waits for a click so a swipe can scroll the page.
 Rendering tests cover these paths, cancellation text, TSV output and unsafe links.
 These changes have no payload, participant-rule or endpoint configuration change.
 
@@ -92,28 +94,109 @@ preview may load configured third-party resources; it is separate from the local
 mock suite. Do not modify automation-maintained `docs/data/public.json` just to
 simulate a state: rendering tests accept in-memory fixtures.
 
+### Optional browser checklist
+
+For page edits, use the preview above to catch layout and keyboard issues
+jsdom can miss. To test offline, block third-party requests and intercept
+`data/public.json` with an in-memory request fixture. No live edits are needed.
+
+- Check 320px, 375px and desktop (1280px) widths at 100% and 200% text size.
+  In the console, set `document.documentElement.style.fontSize = "200%"`
+  and restore the default with `document.documentElement.style.fontSize = ""`.
+- At each size, check for clipped text. In the console,
+  `document.documentElement.scrollWidth > document.documentElement.clientWidth`
+  should return `false` even when a table scrolls inside its wrapper.
+- Check for visible focus as you Tab to the officers table wrapper on
+  `about.html` at 320px. ArrowRight should scroll only the table horizontally.
+- In the fixture, give a past cancellation a long `publicNote` (try
+  `"Closed. ".repeat(200)`). Hover or tap its × on `attendance.html`. Oversized
+  details should appear in full between canvas and caption and close on Escape.
+
 ## Public data loading and TSV output
 
 The browser reads `docs/data/config.js`. With the intentionally blank
 `NIG_BADMINTON_PUBLIC_JSONP_URL`, it fetches `data/public.json` relative to the
 page with `cache: "no-cache"`. The browser revalidates on each load and can reuse
-the response body when the server reports it unchanged. The schedule temporarily
-displays the four-member rule for older summaries that counted guests. Remove
-that translation once the publisher and published data both use the new rule.
-A configured JSONP URL is tried first. A load
-error or five-second timeout falls back to the committed JSON. There is no
+the response body when the server reports it unchanged. The static fetch has a
+10-second timeout that includes reading the response body. After a load failure,
+select **Retry / 再試行** to reload the page. There is no automatic retry.
+
+A configured JSONP URL is tried first. A load error or five-second timeout
+falls back to the committed JSON. There is no
 server-side environment-variable or CLI override and no local build/cache to
 regenerate. Use the HTTP preview rather than opening HTML via `file:`.
-The schedule, attendance and membership pages use the same loading order and
-reject unsuccessful HTTP responses before rendering their JSON bodies.
+The schedule, About, attendance and membership pages use the same loading order
+and reject unsuccessful HTTP responses before rendering their JSON bodies.
+Keep the versioned URLs for `public-data.js` and `app.js` in sync between
+`index.html` and `about.html` when either script changes.
 
-`attendance.html` derives its chart and download from `sessions`: valid
+On About, Retry reloads the published data. It cannot refresh the member counts
+at the source. A pending count has no snapshot yet. If the latest update failed
+(`unavailable`), About labels any retained counts as previous values and shows
+`lastSuccessAt` in Japan time.
+
+The schedule temporarily displays the four-member rule for older summaries
+that counted guests. Remove that translation once the publisher and published
+data both use the new rule.
+
+The entire JSON file is public, including values the schedule hides.
+`npm run validate:site` rejects duplicate keys within any object (including
+equivalent JSON escapes) and unquoted `NaN`, `Infinity` and `-Infinity` before
+checking fields. Test these cases through the CLI with temporary raw JSON
+fixtures. Serializing a dictionary would erase duplicates.
+
+Session fields `time`, `location`, `reservationTime`, `reservationStatus` and
+`publicNote` are optional. When present, they must be strings. Empty strings,
+free text such as `TBD` and bilingual notes are valid.
+
+Static validation checks `membership.formUrl` and every `sessions[].formUrl`,
+even when the schedule hides the link. Both fields may be omitted or set to
+`""`, except that manual sessions require `""`. Otherwise use an HTTP(S) URL
+with a dotted domain name and no credentials. Google Forms respondent links
+end in `d/e/<id>/viewform` or `d/<id>/viewform`. The `/forms/` segment is
+required on `docs.google.com` and optional on `forms.google.com`. An account
+or domain prefix may appear on either side of that segment. Short links from
+`forms.gle` and `goo.gl/forms/` are supported. The check rejects individual
+response edits and key-pickup confirmations in queries and fragments. It runs
+offline and cannot verify the destination of an opaque redirect.
+
+Static validation limits `keyPickupStatus` to the aggregate states recognized by
+`keyPickupStatusBlock` in `app.js` (`confirmed`, `pending`, `awaiting-assignment`,
+`unassigned`, `not-required`). The field may also be absent, empty or null.
+Keep assignee details, confirmation times, links and tokens private. Session
+errors use zero-based array indexes so logs do not expose session IDs.
+
+Open pages use the loaded snapshot until reloaded. At 17:00 JST on the Thursday
+on or before the practice date, Next Practice and the schedule card display
+`changes-open` for a non-cancelled weekly session published as `open`. They
+reuse the published form link if available. With a usable link, Next Practice
+asks members to submit changes before the JST cutoff if practice goes ahead.
+It uses the watcher's cutoff, or the 30-minute rule if the start time is
+unknown. The card explains that late signups do not count toward the four-member
+minimum or qualify for automatic roles. Closure takes precedence for both
+`open` and `changes-open` starting 30 minutes before practice. The clock never
+decides whether practice goes ahead or changes the published counts.
+
+The schedule advances Next Practice at the end and keeps today's cards until
+midnight in Tokyo. Both the schedule and attendance history roll over at Tokyo
+midnight and catch up when a suspended tab returns.
+The freshness warning appears once the snapshot is older than seven days plus
+15 minutes. To check rollover with a viewer still on the previous calendar day,
+run `TZ=America/Los_Angeles node --test tests/site.test.mjs`.
+
+`attendance.html` derives its chart, records table and download from `sessions`: valid
 `YYYY-MM-DD` dates strictly before today in Asia/Tokyo, non-`cancelled` status,
 and finite numeric `attendingCount` are required. Today and future dates are
 excluded; a null/missing attendance count is unavailable, not zero. Missing or
 non-numeric `guestCount` is rendered as zero; negative numeric counts are
 clamped to zero by the consumer. This is display behavior, not a substitute for
 validating source data.
+
+Hovering or tapping a dot compares the practices whose circles overlap that
+dot, without shifting their dates or totals. The tooltip shows up to four
+breakdowns, closest first and newest first for ties, and points to Recorded
+practices for the rest. Escape dismisses the tooltip even before a queued
+hover renders.
 
 Optional `noPracticeWeeks` records use only `weekStart` (Monday), `weekEnd`
 (Sunday), and `reason: "no-reservation"`. The operations publisher records these
@@ -138,9 +221,12 @@ a BOM, tab separators and CRLF line endings, ordered by ascending date:
 | `total_participants` | Sum of the preceding two counts, people |
 
 These are planned participation counts, not confirmed physical attendance or
-unique people across multiple practices. The table shows the latest 20 records
-in descending date order; the chart and TSV include all qualifying records.
-The download is disabled when no records qualify.
+unique people across multiple practices. The chart caption links to the records
+heading. The table shows the latest 20 qualifying practices by default, newest
+first. When more qualify, a button switches between all records and the latest
+20 without moving keyboard focus. Tokyo midnight refreshes keep the selected
+view. The chart and TSV always include all qualifying records. The download
+is disabled when no records qualify.
 
 Recorded past sessions with `status` or `responseStatus` equal to `cancelled`
 are shown separately: year-specific × marks below the participant chart, with

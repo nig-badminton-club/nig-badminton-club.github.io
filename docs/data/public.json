@@ -21,13 +21,13 @@
     "status": "ok",
     "groupEmail": "nig.badminton-club@nig.ac.jp",
     "internalDomain": "nig.ac.jp",
-    "updatedAt": "2026-12-21T06:22:32+09:00",
-    "lastSuccessAt": "2026-12-21T06:22:32+09:00",
+    "updatedAt": "2026-12-28T06:22:32+09:00",
+    "lastSuccessAt": "2026-12-28T06:22:32+09:00",
     "totalCount": 41,
     "nigCount": 37,
     "externalCount": 4
   },
-  "generatedAt": "2026-12-21T06:22:38+09:00",
+  "generatedAt": "2026-12-28T06:22:38+09:00",
   "sessions": [
     {
       "sessionId": "2026-07-17",
@@ -413,15 +413,15 @@
       "time": "19:00-21:00",
       "location": "Mishima Municipal Nishikida Elementary School Gym / 三島市立錦田小学校 体育館",
       "status": "scheduled",
-      "reservationStatus": "provisional",
+      "reservationStatus": "confirmed",
       "reservationTime": "18:00-21:30",
-      "responseStatus": "open",
-      "attendingCount": 0,
-      "absentCount": 0,
-      "unansweredCount": 41,
-      "guestCount": 0,
-      "roleStatus": "pending",
-      "keyPickupStatus": "awaiting-assignment",
+      "responseStatus": "closed",
+      "attendingCount": 4,
+      "absentCount": 7,
+      "unansweredCount": 30,
+      "guestCount": 3,
+      "roleStatus": "unassigned",
+      "keyPickupStatus": "confirmed",
       "publicNote": "",
       "formUrl": ""
     },
@@ -574,6 +574,11 @@
     {
       "weekStart": "2026-10-19",
       "weekEnd": "2026-10-25",
+      "reason": "no-reservation"
+    },
+    {
+      "weekStart": "2026-12-28",
+      "weekEnd": "2027-01-03",
       "reason": "no-reservation"
     }
   ],

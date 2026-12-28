@@ -1,6 +1,8 @@
 (function () {
-  const { loadData, validateData, escapeHtml, getTodayKey, isCancelled, renderUpdateInfo } = window.NigBadmintonPublic;
+  const { loadData, renderLoadError, validateData, escapeHtml, watchTokyoDay, isCancelled, renderUpdateInfo } = window.NigBadmintonPublic;
   const monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const recentLimit = 20;
+  let showAllRecords = false;
   let chartState = null;
   let tooltipFrame = 0;
   let pointerPosition = null;
@@ -67,8 +69,7 @@
     }).filter(Boolean);
   }
 
-  function collectSeries(sessions, noPracticeWeeks) {
-    const todayKey = getTodayKey();
+  function collectSeries(sessions, noPracticeWeeks, todayKey) {
     const points = [];
     const cancellations = [];
     for (const session of sessions) {
@@ -137,8 +138,21 @@
   function renderTable(points) {
     const body = document.getElementById("attendance-records-body");
     if (!body) return;
+    const toggle = document.getElementById("attendance-records-toggle");
+    if (toggle) {
+      toggle.hidden = points.length <= recentLimit;
+      if (toggle.hidden) showAllRecords = false;
+      toggle.setAttribute("aria-expanded", String(showAllRecords));
+      toggle.innerHTML = showAllRecords
+        ? `<span lang="en">Show latest ${recentLimit}</span> / 最新${recentLimit}件を表示`
+        : `<span lang="en">Show all ${points.length}</span> / 全${points.length}件を表示`;
+      toggle.onclick = () => {
+        showAllRecords = !showAllRecords;
+        renderTable(points);
+      };
+    }
     body.innerHTML = points.length
-      ? points.slice(-20).reverse().map((point) => `
+      ? points.slice(showAllRecords ? 0 : -recentLimit).reverse().map((point) => `
           <tr>
             <th scope="row">${escapeHtml(formatDate(point.date))}</th>
             <td>${escapeHtml(point.attending)}</td>
@@ -171,6 +185,7 @@
     if (!link) return;
     if (!points.length) {
       link.removeAttribute("href");
+      link.setAttribute("role", "link");
       link.setAttribute("aria-disabled", "true");
       link.tabIndex = -1;
       return;
@@ -182,6 +197,7 @@
     const tsv = `\uFEFF${rows.map((row) => row.join("\t")).join("\r\n")}\r\n`;
     link.href = `data:text/tab-separated-values;charset=utf-8,${encodeURIComponent(tsv)}`;
     link.download = "nig-badminton-attendance.tsv";
+    link.removeAttribute("role");
     link.removeAttribute("aria-disabled");
     link.removeAttribute("tabindex");
   }
@@ -282,14 +298,15 @@
       item.points.forEach((point) => {
         const x = layout.x(point.xValue);
         const y = layout.y(point.total);
+        const radius = item.year === series[series.length - 1].year ? 5 : 4;
         context.beginPath();
-        context.arc(x, y, item.year === series[series.length - 1].year ? 5 : 4, 0, Math.PI * 2);
+        context.arc(x, y, radius, 0, Math.PI * 2);
         context.fillStyle = item.color;
         context.fill();
         context.strokeStyle = "#fffdf8";
         context.lineWidth = 2;
         context.stroke();
-        hitPoints.push({ x, y, point });
+        hitPoints.push({ x, y, point, radius });
       });
     });
 
@@ -331,7 +348,7 @@
     context.textAlign = "center";
     context.fillText("People / 人", 0, 0);
     context.restore();
-    chartState = { canvas, hitPoints, layout, ratio };
+    chartState = { canvas, hitPoints, layout, ratio, series, maxTotal };
   }
 
   function hideTooltip() {
@@ -341,6 +358,26 @@
     if (chartState) chartState.shownPoint = null;
     const tooltip = document.getElementById("attendance-tooltip");
     if (tooltip) tooltip.hidden = true;
+  }
+
+  function attendanceTooltip(nearest) {
+    // Compare the drawn circles, independently of the larger pointer target.
+    const distance = hit => Math.hypot(hit.x - nearest.x, hit.y - nearest.y);
+    const dots = chartState.hitPoints.filter(hit => !hit.point.cancelled && distance(hit) < nearest.radius + hit.radius);
+    if (dots.length === 1) {
+      const { point } = nearest;
+      return `<strong>${escapeHtml(formatDate(point.date))}</strong><span>Total / 合計: ${escapeHtml(point.total)}</span><span>Attending / 参加回答者: ${escapeHtml(point.attending)} · Guests / ゲスト: ${escapeHtml(point.guests)}</span>`;
+    }
+
+    // Keep the closest dates visible on small screens, newest first for ties.
+    dots.sort((a, b) => distance(a) - distance(b) || b.point.date.localeCompare(a.point.date));
+    const visible = dots.slice(0, 4);
+    const more = dots.length - visible.length;
+    return `<strong>Attending + Guests = Total<br>参加回答者 + ゲスト = 合計</strong>`
+      + visible.map(({ point }) =>
+        `<span>${escapeHtml(formatDate(point.date))}&emsp;${point.attending} + ${point.guests} = ${point.total}</span>`
+      ).join("")
+      + (more ? `<span>${more} more in Recorded practices<br>ほか${more}件は集計済みの練習一覧へ</span>` : "");
   }
 
   function showNearestPoint(event) {
@@ -354,7 +391,11 @@
     let distanceSquared = Infinity;
     for (const candidate of chartState.hitPoints) {
       const distance = (candidate.x - x) ** 2 + (candidate.y - y) ** 2;
-      if (distance < distanceSquared) { nearest = candidate; distanceSquared = distance; }
+      // For tied dots, use the radius of the one drawn on top.
+      if (distance < distanceSquared || (distance === distanceSquared && !candidate.point.cancelled)) {
+        nearest = candidate;
+        distanceSquared = distance;
+      }
     }
     if (!nearest || distanceSquared > 22 ** 2) {
       hideTooltip();
@@ -371,12 +412,19 @@
         const date = point.noPractice ? `${formatDate(point.date)}–${formatDate(point.weekEnd)}` : formatDate(point.date);
         return `<strong>${escapeHtml(date)} · ${point.noPractice ? "No practice / 練習なし" : "Cancelled / 休み・中止"}</strong><span>${escapeHtml(cancellationReason(point))}</span>`;
       }).join("")
-      : `<strong>${escapeHtml(formatDate(nearest.point.date))}</strong><span>Total / 合計: ${escapeHtml(nearest.point.total)}</span><span>Attending / 参加回答者: ${escapeHtml(nearest.point.attending)} · Guests / ゲスト: ${escapeHtml(nearest.point.guests)}</span>`;
+      : attendanceTooltip(nearest);
+    // Measure at the compact width, even when the previous detail was expanded.
+    tooltip.classList.remove("is-expanded");
     tooltip.hidden = false;
+    const height = tooltip.offsetHeight;
+    if (height > chartState.layout.height) {
+      tooltip.classList.add("is-expanded");
+      return;
+    }
     const halfWidth = tooltip.offsetWidth / 2;
     tooltip.style.left = `${Math.min(Math.max(nearest.x, halfWidth), chartState.layout.width - halfWidth)}px`;
-    const above = nearest.y - 12 - tooltip.offsetHeight;
-    const below = Math.min(nearest.y + 12, chartState.layout.height - tooltip.offsetHeight);
+    const above = nearest.y - 12 - height;
+    const below = Math.min(nearest.y + 12, chartState.layout.height - height);
     tooltip.style.top = `${Math.max(0, above >= 0 ? above : below)}px`;
   }
 
@@ -391,10 +439,8 @@
     });
   }
 
-  function render(data) {
-    validateData(data);
-    const { points, cancellations, series } = collectSeries(data.sessions, data.noPracticeWeeks === undefined ? [] : data.noPracticeWeeks);
-    renderUpdateInfo(data);
+  function renderHistory({ sessions, noPracticeWeeks = [] }, today) {
+    const { points, cancellations, series } = collectSeries(sessions, noPracticeWeeks, today);
     renderSummary(points, series);
     renderLegend(series);
     renderTable(points);
@@ -405,31 +451,58 @@
     const figure = document.getElementById("attendance-figure");
     if (empty) empty.hidden = points.length > 0;
     if (figure) figure.hidden = series.length === 0;
+    // A new day can change the series even when the canvas size is unchanged.
+    chartState = null;
     if (!series.length) return;
 
     const maxTotal = points.reduce((max, point) => Math.max(max, point.total), 0);
     drawChart(series, maxTotal);
+  }
+
+  function render(data) {
+    validateData(data);
+    watchTokyoDay(({ today }) => renderHistory(data, today));
+    renderUpdateInfo(data);
     const canvas = document.getElementById("attendance-chart");
     if (canvas) {
-      canvas.addEventListener("pointermove", queueNearestPoint);
-      canvas.addEventListener("pointerdown", event => {
+      const wrap = canvas.parentElement;
+      // A swipe may start on the chart before the expanded detail comes into view.
+      const deferTouch = event => event.pointerType === "touch" && wrap.querySelector(".is-expanded:not([hidden])");
+      function selectPoint(event) {
+        if (event.target !== canvas) {
+          if (!wrap.contains(event.target)) hideTooltip();
+          return;
+        }
         window.cancelAnimationFrame(tooltipFrame);
         tooltipFrame = 0;
         pointerPosition = null;
         showNearestPoint(event);
+      }
+      document.addEventListener("pointerdown", event => {
+        if (!deferTouch(event)) selectPoint(event);
+      }, true);
+      document.addEventListener("click", event => {
+        if (deferTouch(event)) selectPoint(event);
       });
-      canvas.addEventListener("pointerleave", (event) => {
-        if (event.pointerType !== "touch") hideTooltip();
+      canvas.addEventListener("pointermove", event => {
+        if (!deferTouch(event)) queueNearestPoint(event);
       });
-      canvas.addEventListener("pointercancel", hideTooltip);
-      document.addEventListener("pointerdown", (event) => {
-        if (event.target !== canvas) hideTooltip();
+      wrap.addEventListener("pointerleave", (event) => {
+        if (event.pointerType !== "touch" && !wrap.contains(event.relatedTarget)) hideTooltip();
+      }, true);
+      canvas.addEventListener("pointercancel", event => {
+        if (!deferTouch(event)) hideTooltip();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") hideTooltip();
       });
     }
     let resizeFrame = 0;
     window.addEventListener("resize", () => {
       window.cancelAnimationFrame(resizeFrame);
-      resizeFrame = window.requestAnimationFrame(() => drawChart(series, maxTotal));
+      resizeFrame = window.requestAnimationFrame(() => {
+        if (chartState) drawChart(chartState.series, chartState.maxTotal);
+      });
     });
   }
 
@@ -437,13 +510,15 @@
     .then(render)
     .catch((error) => {
       console.error(error);
-      const empty = document.getElementById("attendance-empty");
+      const message = "Attendance data could not be loaded. / 参加者数のデータを読み込めませんでした。";
+      renderLoadError(document.getElementById("attendance-empty"), message);
       const figure = document.getElementById("attendance-figure");
-      if (empty) {
-        empty.hidden = false;
-        empty.textContent = "Attendance data could not be loaded. / 参加者数のデータを読み込めませんでした。";
-      }
       if (figure) figure.hidden = true;
+      for (const field of document.querySelectorAll("#recorded-session-count, #recorded-year-range")) {
+        field.textContent = "Unavailable / 取得できません";
+      }
+      const records = document.getElementById("attendance-records-body");
+      if (records) records.innerHTML = `<tr><td colspan="4">${message}</td></tr>`;
       const cancellations = document.getElementById("cancelled-records-body");
       if (cancellations) cancellations.innerHTML = `<tr><td colspan="2">Cancellation data could not be loaded. / 休み・中止日のデータを読み込めませんでした。</td></tr>`;
     });
